@@ -46,6 +46,24 @@ for (const [i, rgb] of nous) {
 console.log(`Sonic image ${e.f} en (${e.x - cam.x}, ${e.y - cam.y}) : ${pareil}/${nous.size} pixels identiques à l'écran de la console`);
 assert.ok(nous.size > 150 && pareil / nous.size > 0.9, "dessin fidèle");
 
+// Tous les mouvements de Sonic 1 (pas de spin dash : il n'existe qu'à partir de Sonic 2).
+// Animation $D01C : 2/3 roulé, 7 regarde en haut, 8 baissé ; statut $D022 : bit 1 en l'air, bit 2 en boule.
+const anim = () => octet(ram(), 0xffd01c);
+const statut = () => octet(ram(), 0xffd022);
+const mouvements = {};
+images(30, 0x01); mouvements.regarderEnHaut = anim() === 7; images(30);
+images(30, 0x02); mouvements.seBaisser = anim() === 8; images(30);
+for (const [nom, bouton] of [["sauterA", 0x40], ["sauterB", 0x10], ["sauterC", 0x20]]) {
+  images(4, bouton);
+  mouvements[nom] = (statut() & 2) !== 0;
+  images(90);
+}
+images(60, 0x08); images(4, 0x02); // courir, lâcher la direction et appuyer sur bas : roulade (Sonic 1 la refuse si on tient encore gauche/droite)
+mouvements.roulade = (statut() & 4) !== 0 && (anim() === 2 || anim() === 3);
+images(120);
+console.log("mouvements :", mouvements);
+assert.ok(Object.values(mouvements).every(Boolean), "tous les mouvements marchent");
+
 // Vies infinies
 const r = ram();
 r[0xfe12 ^ 1] = 1;

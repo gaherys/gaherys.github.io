@@ -76,11 +76,12 @@
           <label>Volume <input type="range" id="volume" min="0" max="100"></label>
           <label class="case"><input type="checkbox" id="large"> Écran large 16:9</label>
           <button class="secondaire" id="plein-ecran" type="button" disabled>Plein écran</button>
-          <p class="doux" id="vitesse">Version 1</p>
+          <p class="doux" id="vitesse">Version 3</p>
         </div>
         <h2>Touches</h2>
         <dl>
-          <dt>Flèches</dt><dd>Bouger, se baisser (rouler en courant), regarder en haut</dd>
+          <dt>Flèches</dt><dd>Bouger, se baisser, regarder en haut</dd>
+          <dt>Bas en courant</dt><dd>Rouler : lâche d'abord gauche/droite (comme dans le Sonic 1 d'origine)</dd>
           <dt>X / Espace / W / Z</dt><dd>Sauter</dd>
           <dt>Entrée</dt><dd>Start (pause)</dd>
           <dt>Manette</dt><dd>Branche-la et appuie sur un bouton</dd>
@@ -280,7 +281,7 @@
   }
 
   // Compteur de vitesse visible : pour vérifier d'un coup d'œil que le jeu ne s'emballe pas
-  const VERSION = 2;
+  const VERSION = 3;
   let images = 0;
   setInterval(() => {
     if (g) $("vitesse").textContent = `Version ${VERSION} · ${images} images/s (normal : 60)`;
