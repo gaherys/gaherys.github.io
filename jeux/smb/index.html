@@ -6,7 +6,7 @@
 <title>Super Mario Bros. · La Salle de Jeux</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@400;500&display=swap">
-<link rel="stylesheet" href="../../commun/style.css?v=8">
+<link rel="stylesheet" href="../../commun/style.css?v=10">
 <style>
   .entete { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; }
   .entete a { font-size: 14px; }
@@ -50,6 +50,14 @@
   dt { color: var(--or); }
   dd { margin: 0; color: var(--doux); }
   #erreur { color: var(--cerise); }
+  /* Thème « niveau de Mario » : ciel, nuages, collines, tuyau, sol en briques (décor dessiné par decor.js) */
+  :root { --fond: #2b1406; --panneau: #2b1406; --bord: #e39b2a; --texte: #ffffff; --doux: #f6d8b4; --or: #fcd000; --cerise: #ff5a4e; }
+  body { background: #5c94fc; padding-bottom: 180px; }
+  h1 { color: #fff; text-shadow: 3px 3px 0 #000; }
+  .entete { background: rgb(0 0 0 / 0.6); padding: 10px 16px; border-radius: 4px; }
+  .panneau { border-width: 3px; box-shadow: 0 4px 0 #000; }
+  button.secondaire { background: #7a3c0e; box-shadow: 0 4px 0 #000; }
+  .piste i { background: rgb(255 255 255 / 0.18); }
 </style>
 </head>
 <body>
@@ -83,7 +91,7 @@
         <label>Volume <input type="range" id="volume" min="0" max="100"></label>
         <label class="case"><input type="checkbox" id="large"> Écran large 16:9</label>
         <button class="secondaire" id="plein-ecran" type="button" disabled>Plein écran</button>
-        <p class="doux" id="vitesse">Version 8</p>
+        <p class="doux" id="vitesse">Version 9</p>
       </div>
       <h2>Touches</h2>
       <dl>
@@ -434,7 +442,7 @@
   }
 
   // Compteur de vitesse visible : pour vérifier d'un coup d'œil que le jeu ne s'emballe pas
-  const VERSION = 8;
+  const VERSION = 9;
   let images = 0;
   setInterval(() => {
     if (nes) $("vitesse").textContent = `Version ${VERSION} · ${images} images/s (normal : ${rom.pal ? 50 : 60})`;
@@ -554,5 +562,6 @@
     window.nesDebug = { nes, potes, navigateur, recevoirMessage, get ram() { return ram; }, get course() { return course; } }; // pour tester depuis la console
   });
 </script>
+<script type="module" src="decor.js?v=1"></script>
 </body>
 </html>

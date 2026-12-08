@@ -45,3 +45,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .ligne { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .ligne > label { flex: 1 1 180px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Décors de pages de jeux (commun/decor.js) : derrière tout, ne gêne jamais les clics */
+.decor { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.decor div { position: fixed; image-rendering: pixelated; }
+@keyframes decor-defile { from { background-position-x: var(--depart); } to { background-position-x: var(--arrivee); } }
+@media (prefers-reduced-motion: reduce) { .decor div { animation: none !important; } }

@@ -6,7 +6,7 @@
 <title>Sonic the Hedgehog · La Salle de Jeux</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@400;500&display=swap">
-<link rel="stylesheet" href="../../commun/style.css?v=9">
+<link rel="stylesheet" href="../../commun/style.css?v=10">
 <style>
   .entete { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; }
   .entete a { font-size: 14px; }
@@ -43,6 +43,14 @@
   dt { color: var(--or); }
   dd { margin: 0; color: var(--doux); }
   #erreur { color: var(--cerise); }
+  /* Thème « zone verte » : ciel, mer, montagnes, palmiers, sol en damier (décor dessiné par decor.js) */
+  :root { --fond: #0b1a46; --panneau: #102a6b; --bord: #3d7bff; --texte: #ffffff; --doux: #c6d8ff; --or: #ffd23f; --cerise: #ff6b6b; }
+  body { background: linear-gradient(#1747c9, #5fa8ff 70%, #9fd0ff) fixed; padding-bottom: 220px; }
+  h1 { color: var(--or); text-shadow: 3px 3px 0 #0b2a8a; }
+  .entete { background: rgb(8 20 70 / 0.7); padding: 10px 16px; border-radius: 4px; }
+  .panneau { border-width: 3px; box-shadow: 0 4px 0 #071a52; }
+  button.secondaire { background: #2457d6; box-shadow: 0 4px 0 #071a52; }
+  .piste i { background: rgb(255 255 255 / 0.18); }
 </style>
 </head>
 <body>
@@ -76,7 +84,7 @@
           <label>Volume <input type="range" id="volume" min="0" max="100"></label>
           <label class="case"><input type="checkbox" id="large"> Écran large 16:9</label>
           <button class="secondaire" id="plein-ecran" type="button" disabled>Plein écran</button>
-          <p class="doux" id="vitesse">Version 3</p>
+          <p class="doux" id="vitesse">Version 4</p>
         </div>
         <h2>Touches</h2>
         <dl>
@@ -281,7 +289,7 @@
   }
 
   // Compteur de vitesse visible : pour vérifier d'un coup d'œil que le jeu ne s'emballe pas
-  const VERSION = 3;
+  const VERSION = 4;
   let images = 0;
   setInterval(() => {
     if (g) $("vitesse").textContent = `Version ${VERSION} · ${images} images/s (normal : 60)`;
@@ -386,5 +394,6 @@
     window.sonicDebug = { g, ram, potes, imageSuivante, afficher, get course() { return course; } }; // pour tester depuis la console
   });
 </script>
+<script type="module" src="decor.js?v=1"></script>
 </body>
 </html>
