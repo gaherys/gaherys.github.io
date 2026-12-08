@@ -79,6 +79,71 @@ export function viesInfinies(ram) {
 
 export const camera = (ram) => ({ x: mot(ram, 0xfff700), y: mot(ram, 0xfff704) });
 
+const ecrireMot = (ram, adresse, v) => {
+  ecrireOctet(ram, adresse, (v >> 8) & 0xff);
+  ecrireOctet(ram, adresse + 1, v & 0xff);
+};
+
+// Spin dash, absent de Sonic 1 : ajouté comme dans Sonic 2, mais géré entre deux images (la ROM n'est pas touchée).
+// Accroupi + saut : Sonic se met en boule sur place ; chaque saut charge ; lâcher bas le lance.
+// Objet Sonic ($D000) : $08 x, $0A sous-pixel x, $0C y, $10 vitesse x, $14 vitesse au sol, $16/$17 taille,
+// $1C animation (2 boule, 8 accroupi), $22 statut (bit 0 vers la gauche, 1 en l'air, 2 en boule), $24 état (2 = jouable).
+const SAUT = 0x70; // A, B ou C
+const BAS = 0x02;
+export const nouveauSpinDash = () => ({ actif: false, revs: 0, x: 0, xSub: 0, sautAvant: false });
+
+// Avant l'image : renvoie les boutons à donner au jeu (on lui cache le saut qui lance ou charge le spin dash).
+export function spinDash(sd, ram, boutons) {
+  const saut = (boutons & SAUT) !== 0;
+  const nouveauSaut = saut && !sd.sautAvant;
+  sd.sautAvant = saut;
+  const jouable = octet(ram, 0xfff600) === 0x0c && octet(ram, 0xffd024) === 2 && !(octet(ram, 0xffd022) & 2);
+  if (!sd.actif) {
+    if (!(jouable && nouveauSaut && boutons & BAS && octet(ram, 0xffd01c) === 8)) return boutons;
+    // en boule sur place (comme la roulade du jeu : statut boule, taille réduite, 5 pixels plus bas)
+    sd.actif = true;
+    sd.revs = 0;
+    sd.x = mot(ram, 0xffd008);
+    sd.xSub = mot(ram, 0xffd00a);
+    ecrireOctet(ram, 0xffd022, octet(ram, 0xffd022) | 4);
+    ecrireOctet(ram, 0xffd016, 0x0e);
+    ecrireOctet(ram, 0xffd017, 0x07);
+    ecrireOctet(ram, 0xffd01c, 2);
+    ecrireMot(ram, 0xffd00c, mot(ram, 0xffd00c) + 5);
+    ecrireOctet(ram, 0xfff00b, 0xbe); // bruit de roulade
+    tenirSpinDash(sd, ram); // une boule à l'arrêt complet se redresse : petite vitesse dès maintenant
+    return 0;
+  }
+  if (!jouable) {
+    sd.actif = false;
+    return boutons;
+  }
+  if (nouveauSaut) {
+    sd.revs = Math.min(sd.revs + 0x200, 0x800);
+    ecrireOctet(ram, 0xfff00b, 0xbe);
+  }
+  if (!(boutons & BAS)) {
+    // lancement : vitesse de Sonic 2 ($800 à $C00 selon la charge), dans le sens où il regarde
+    sd.actif = false;
+    const vitesse = 0x800 + (sd.revs >> 8) * 0x80;
+    const v = octet(ram, 0xffd022) & 1 ? -vitesse : vitesse;
+    ecrireMot(ram, 0xffd014, v & 0xffff);
+    ecrireMot(ram, 0xffd010, v & 0xffff);
+    ecrireOctet(ram, 0xfff00b, 0xbe);
+  }
+  return 0;
+}
+
+// Après l'image : pendant la charge, Sonic reste en boule à sa place (une petite vitesse l'empêche de se redresser).
+export function tenirSpinDash(sd, ram) {
+  if (!sd.actif) return;
+  sd.revs -= sd.revs >> 5; // la charge retombe doucement, comme dans Sonic 2
+  ecrireMot(ram, 0xffd008, sd.x);
+  ecrireMot(ram, 0xffd00a, sd.xSub);
+  ecrireMot(ram, 0xffd010, 0);
+  ecrireMot(ram, 0xffd014, octet(ram, 0xffd022) & 1 ? 0xfff0 : 0x0010);
+}
+
 // Ordre réel des niveaux : les numéros de zone en mémoire ne suivent pas l'ordre du jeu,
 // et Scrap Brain 3 est rangé en « Labyrinth 4 ».
 export const PARCOURS = ["0-0", "0-1", "0-2", "2-0", "2-1", "2-2", "4-0", "4-1", "4-2", "1-0", "1-1", "1-2", "3-0", "3-1", "3-2", "5-0", "5-1", "1-3", "5-2"];

@@ -3,7 +3,7 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { lireRom, recolorer, couleursDe, viesInfinies, lireEtat, camera, dessinerSonic, octet, mot, nouvelleCourse, suivreCourse, NOMS_NIVEAUX, PARCOURS } from "../jeux/sonic/jeu.js";
+import { lireRom, recolorer, couleursDe, viesInfinies, lireEtat, camera, dessinerSonic, octet, mot, nouvelleCourse, suivreCourse, NOMS_NIVEAUX, PARCOURS, nouveauSpinDash, spinDash, tenirSpinDash } from "../jeux/sonic/jeu.js";
 
 const Genplus = createRequire(import.meta.url)("../vendor/genplus.js");
 const rom = lireRom(readFileSync(process.argv[2]));
@@ -88,4 +88,25 @@ jouer(400, 0x08); // foncer à droite : le premier Motobug finit par nous avoir
 console.log("course :", { morts: course.morts, chrono: (course.images / 60).toFixed(1) + " s", niveau: NOMS_NIVEAUX[course.niveau], vies: octet(ram(), 0xfffe12), x: `${x0} → ${mot(ram(), 0xffd008)}` });
 assert.ok(course.morts >= 1, "mort comptée");
 assert.equal(octet(ram(), 0xfffe12), 3, "toujours 3 vies");
+
+// Spin dash : accroupi + saut = boule sur place, deux recharges, lâcher bas = départ en trombe
+const sd = nouveauSpinDash();
+const jouerSD = (n, b = 0) => {
+  for (let i = 0; i < n; i++) { g._manette_1(spinDash(sd, ram(), b)); g._image_suivante(); g._son_suivant(); tenirSpinDash(sd, ram()); suivreCourse(course, ram(), 60); }
+  g._manette_1(0);
+};
+jouerSD(300); // retour en jeu après la mort, Sonic à l'arrêt
+jouerSD(20, 0x02);
+const xDepart = mot(ram(), 0xffd008);
+jouerSD(2, 0x02 | 0x20);
+const charge = { actif: sd.actif, enBoule: (octet(ram(), 0xffd022) & 4) !== 0, enLair: (octet(ram(), 0xffd022) & 2) !== 0 };
+jouerSD(3, 0x02); jouerSD(2, 0x22); jouerSD(3, 0x02); jouerSD(2, 0x22); jouerSD(20, 0x02);
+const surPlace = mot(ram(), 0xffd008) === xDepart && (octet(ram(), 0xffd022) & 4) !== 0;
+jouerSD(1);
+jouerSD(30);
+const parcouru = mot(ram(), 0xffd008) - xDepart;
+console.log("spin dash :", { ...charge, surPlace, parcouru: `${parcouru} px en 30 images` });
+assert.ok(charge.actif && charge.enBoule && !charge.enLair, "accroupi + saut : en boule, sans sauter");
+assert.ok(surPlace, "reste en boule sur place pendant la charge");
+assert.ok(parcouru > 150, "part en trombe au lâcher");
 console.log("OK");
