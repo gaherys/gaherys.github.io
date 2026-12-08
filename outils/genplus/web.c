@@ -47,6 +47,9 @@ EMSCRIPTEN_KEEPALIVE void demarrer(void)
 
 EMSCRIPTEN_KEEPALIVE void image_suivante(void) { system_frame_gen(0); }
 
+/* Bouton Reset de la console : le jeu repart de zéro (logo SEGA). */
+EMSCRIPTEN_KEEPALIVE void recommencer(void) { system_reset(); }
+
 /* Échantillons produits pour cette image (à lire dans son_gauche / son_droit). */
 EMSCRIPTEN_KEEPALIVE int son_suivant(void)
 {

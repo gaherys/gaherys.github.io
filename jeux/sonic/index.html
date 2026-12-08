@@ -30,8 +30,15 @@
   .persos button[aria-pressed="true"] { border-color: var(--or); background: #2e2752; }
   .persos canvas { width: 96px; height: 96px; image-rendering: pixelated; }
   .colonne { display: grid; gap: 20px; align-content: start; }
-  #potes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
-  #potes li::before { content: "● "; color: var(--vert); }
+  #joueurs { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 14px; font-size: 14px; }
+  /* 19 cases = les 19 niveaux dans l'ordre du jeu, regroupées par zone */
+  .piste { display: grid; grid-template-columns: repeat(19, 1fr); gap: 2px; margin: 6px 0 4px; }
+  .piste i { height: 8px; background: var(--bord); border-radius: 1px; }
+  .piste i:nth-child(3n):not(:last-child) { margin-right: 3px; }
+  .piste .fait { background: var(--c); }
+  .piste .ici { background: var(--c); box-shadow: 0 0 0 2px var(--or); }
+  .fini { color: var(--or); font-weight: 500; }
+  #info-course:empty { display: none; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
   dt { color: var(--or); }
   dd { margin: 0; color: var(--doux); }
@@ -79,32 +86,30 @@
           <dt>Manette</dt><dd>Branche-la et appuie sur un bouton</dd>
         </dl>
       </aside>
-      <section class="panneau" aria-labelledby="t-salon">
-        <h2 id="t-salon">Dans le salon</h2>
-        <ul id="potes"></ul>
+      <section class="panneau" aria-labelledby="t-course">
+        <h2 id="t-course">La course</h2>
+        <ul id="joueurs"></ul>
         <p class="doux" id="seul">Personne d'autre pour l'instant. Envoie le lien du salon à ton pote depuis l'accueil.</p>
+        <p class="doux" id="info-course" aria-live="polite"></p>
+        <button class="secondaire" id="reset" type="button">Nouvelle course (tout le monde)</button>
       </section>
     </div>
   </div>
 </div>
 
 <script src="../../vendor/mqtt.min.js"></script>
-<script src="../../vendor/genplus.js"></script>
+<script src="../../vendor/genplus.js?v=2"></script>
 <script type="module">
   // ?v= : GitHub Pages laisse les fichiers 10 min en cache ; changer le numéro force le rechargement après une mise à jour
-  import { PERSOS, lireRom, recolorer, couleursDe, viesInfinies, lireEtat, niveauActuel, camera, dessinerSonic } from "./jeu.js?v=1";
-  import { rejoindre, salon } from "../../commun/salle.js?v=9";
+  import { PERSOS, lireRom, recolorer, couleursDe, lireEtat, niveauActuel, camera, dessinerSonic, nouvelleCourse, suivreCourse, PARCOURS, NOMS_NIVEAUX } from "./jeu.js?v=2";
+  import { rejoindre, salon, pseudo } from "../../commun/salle.js?v=9";
   import { nouveauFantome, recevoirEtats, etatAffiche } from "../../commun/fantome.js?v=1";
+  import { ligneJoueur, entier } from "../../commun/course.js?v=1";
 
   const $ = (id) => document.getElementById(id);
   const memoire = {
     lire(cle) { try { return localStorage.getItem(cle); } catch { return null; } },
     ecrire(cle, v) { try { localStorage.setItem(cle, v); } catch {} },
-  };
-  const ZONES = ["Green Hill", "Labyrinth", "Marble", "Star Light", "Spring Yard", "Scrap Brain", "Fin"];
-  const nomZone = (z) => {
-    const [n, a] = String(z).split("-").map(Number);
-    return ZONES[n] ? `${ZONES[n]} ${a + 1}` : "dans les menus";
   };
 
   let rom = null;
@@ -166,14 +171,47 @@
   }
   afficherPersos();
 
+  // --- La course ---
+  let course = nouvelleCourse();
+  function infosCourse() {
+    const mode = g ? ram()[0xf600 ^ 1] & 0x7f : 0;
+    return {
+      niveau: mode === 0x0c || mode === 0x10 || mode === 0x18 ? course.niveau : null, // niveau, étape spéciale ou fin
+      morts: course.morts,
+      chrono: course.enCours ? Math.round(course.images / 60) : null,
+      fini: course.fini === null ? null : Math.round(course.fini),
+    };
+  }
+  function recommencer(par) {
+    course = nouvelleCourse();
+    if (g) g._recommencer();
+    $("info-course").textContent = `Nouvelle course lancée par ${par}.`;
+  }
+  $("reset").addEventListener("click", () => {
+    if (!confirm("Relancer une nouvelle course pour tout le salon ? Tout le monde repart du logo SEGA, chronos et morts à zéro.")) return;
+    reseau.envoyer({ reset: true }, true);
+    recommencer("toi");
+  });
+  const jeuCourse = {
+    cases: PARCOURS.length,
+    nomNiveau: (i) => NOMS_NIVEAUX[i],
+    nomPerso: (p) => PERSOS[p]?.nom ?? "?",
+    couleur: (p) => couleursDe(p)[4],
+  };
+
   // --- En ligne : les potes ---
   const potes = new Map(); // id → infos + tampon de ses positions
   const reseau = rejoindre("sonic", (m) => {
+    if (m.reset === true) return recommencer(String(m.pseudo).slice(0, 16));
     const p = potes.get(m.id) ?? nouveauFantome();
     p.pseudo = String(m.pseudo).slice(0, 16);
     p.perso = m.perso;
     p.zone = typeof m.zone === "string" ? m.zone : null;
     p.vu = Date.now();
+    p.niveau = entier(m.niveau, PARCOURS.length - 1);
+    p.morts = entier(m.morts, 1e5) ?? 0;
+    p.chrono = entier(m.chrono, 1e7);
+    p.fini = entier(m.fini, 1e7);
     if (Array.isArray(m.etats)) recevoirEtats(p, m.etats.slice(0, 12));
     potes.set(m.id, p);
   });
@@ -242,7 +280,7 @@
   }
 
   // Compteur de vitesse visible : pour vérifier d'un coup d'œil que le jeu ne s'emballe pas
-  const VERSION = 1;
+  const VERSION = 2;
   let images = 0;
   setInterval(() => {
     if (g) $("vitesse").textContent = `Version ${VERSION} · ${images} images/s (normal : 60)`;
@@ -251,13 +289,10 @@
 
   setInterval(() => {
     for (const [id, p] of potes) if (Date.now() - p.vu > 5000) potes.delete(id);
-    if (!g) reseau.envoyer({ perso, zone: null });
+    if (!g) reseau.envoyer({ perso, zone: null, ...infosCourse() });
     $("statut").textContent = reseau.connecte() ? `Salon « ${salon()} »` : "Connexion au salon…";
-    $("potes").replaceChildren(...[...potes.values()].map((p) => {
-      const li = document.createElement("li");
-      li.textContent = `${p.pseudo} · ${PERSOS[p.perso]?.nom ?? "?"} · ${p.zone ? nomZone(p.zone) : "dans les menus"}`;
-      return li;
-    }));
+    const joueurs = [{ pseudo: pseudo(), perso, moi: true, ...infosCourse() }, ...potes.values()];
+    $("joueurs").replaceChildren(...joueurs.map((j) => ligneJoueur(j, jeuCourse)));
     $("seul").hidden = potes.size > 0;
   }, 500);
 
@@ -270,7 +305,7 @@
     volume.connect(son.destination);
     appliquerReglages();
     try {
-      g = await Genplus({ locateFile: (f) => "../../vendor/" + f });
+      g = await Genplus({ locateFile: (f) => "../../vendor/" + f + "?v=2" });
     } catch (e) {
       $("reglages").hidden = false;
       $("erreur").textContent = "L'émulateur n'a pas pu se charger : " + e.message + ". Recharge la page.";
@@ -291,7 +326,7 @@
     function imageSuivante() {
       g._manette_1(boutons());
       g._image_suivante();
-      viesInfinies(ram());
+      suivreCourse(course, ram(), 60); // chrono, morts, niveau, vies infinies
       images++;
       // son de cette image, mis à la suite du précédent
       const k = g._son_suivant();
@@ -309,7 +344,7 @@
       etat.t = Math.round(++n * intervalle);
       lot.push(etat);
       if (lot.length >= PAR_MESSAGE) {
-        reseau.envoyer({ perso, zone: niveauActuel(ram()), etats: lot });
+        reseau.envoyer({ perso, zone: niveauActuel(ram()), etats: lot, ...infosCourse() });
         lot = [];
       }
     }
@@ -347,7 +382,7 @@
       }
       if (dues) afficher();
     })();
-    window.sonicDebug = { g, ram, potes }; // pour tester depuis la console
+    window.sonicDebug = { g, ram, potes, imageSuivante, afficher, get course() { return course; } }; // pour tester depuis la console
   });
 </script>
 </body>

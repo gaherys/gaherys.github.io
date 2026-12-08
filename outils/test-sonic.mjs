@@ -3,7 +3,7 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { lireRom, recolorer, couleursDe, viesInfinies, lireEtat, camera, dessinerSonic, octet, mot } from "../jeux/sonic/jeu.js";
+import { lireRom, recolorer, couleursDe, viesInfinies, lireEtat, camera, dessinerSonic, octet, mot, nouvelleCourse, suivreCourse, NOMS_NIVEAUX, PARCOURS } from "../jeux/sonic/jeu.js";
 
 const Genplus = createRequire(import.meta.url)("../vendor/genplus.js");
 const rom = lireRom(readFileSync(process.argv[2]));
@@ -51,4 +51,23 @@ const r = ram();
 r[0xfe12 ^ 1] = 1;
 viesInfinies(r);
 assert.equal(octet(r, 0xfffe12), 3, "vies remises à 3");
+
+// Course : départ au Start de l'écran titre, morts comptées, Reset de la console
+assert.equal(PARCOURS.length, NOMS_NIVEAUX.length, "19 niveaux nommés");
+const course = nouvelleCourse();
+const jouer = (n, boutons = 0) => {
+  g._manette_1(boutons);
+  for (let i = 0; i < n; i++) { g._image_suivante(); g._son_suivant(); suivreCourse(course, ram(), 60); }
+  g._manette_1(0);
+};
+g._recommencer();
+jouer(30);
+assert.equal(octet(ram(), 0xfff600), 0x00, "Reset : retour au logo SEGA");
+jouer(300); jouer(6, 0x80); jouer(200); jouer(6, 0x80); jouer(400);
+assert.ok(course.enCours && course.niveau === 0, "chrono lancé en Green Hill 1");
+let x0 = mot(ram(), 0xffd008);
+jouer(400, 0x08); // foncer à droite : le premier Motobug finit par nous avoir
+console.log("course :", { morts: course.morts, chrono: (course.images / 60).toFixed(1) + " s", niveau: NOMS_NIVEAUX[course.niveau], vies: octet(ram(), 0xfffe12), x: `${x0} → ${mot(ram(), 0xffd008)}` });
+assert.ok(course.morts >= 1, "mort comptée");
+assert.equal(octet(ram(), 0xfffe12), 3, "toujours 3 vies");
 console.log("OK");

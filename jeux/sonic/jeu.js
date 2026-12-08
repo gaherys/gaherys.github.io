@@ -79,6 +79,31 @@ export function viesInfinies(ram) {
 
 export const camera = (ram) => ({ x: mot(ram, 0xfff700), y: mot(ram, 0xfff704) });
 
+// Ordre réel des niveaux : les numéros de zone en mémoire ne suivent pas l'ordre du jeu,
+// et Scrap Brain 3 est rangé en « Labyrinth 4 ».
+export const PARCOURS = ["0-0", "0-1", "0-2", "2-0", "2-1", "2-2", "4-0", "4-1", "4-2", "1-0", "1-1", "1-2", "3-0", "3-1", "3-2", "5-0", "5-1", "1-3", "5-2"];
+export const NOMS_NIVEAUX = ["Green Hill", "Marble", "Spring Yard", "Labyrinth", "Star Light", "Scrap Brain"]
+  .flatMap((z) => [1, 2, 3].map((a) => `${z} ${a}`))
+  .concat("Final Zone");
+
+// La course : chrono et morts, du Start sur l'écran titre jusqu'à la cinématique de fin.
+export const nouvelleCourse = () => ({ enCours: false, images: 0, morts: 0, fini: null, vies: 0, modeAvant: 0, niveau: null });
+export function suivreCourse(course, ram, imagesParSeconde) {
+  const mode = octet(ram, 0xfff600); // $04 écran titre, $08 démo, $0C/$8C niveau, $10 étape spéciale, $18 fin
+  const enNiveau = (mode & 0x7f) === 0x0c;
+  if (enNiveau && course.modeAvant === 0x04 && course.fini === null) Object.assign(course, { enCours: true, images: 0, morts: 0 });
+  if (course.enCours && course.fini === null) {
+    course.images++;
+    if (enNiveau && (course.modeAvant & 0x7f) === 0x0c && octet(ram, 0xfffe12) === course.vies - 1) course.morts++;
+    if (mode === 0x18) course.fini = course.images / imagesParSeconde;
+  }
+  const n = PARCOURS.indexOf(niveauActuel(ram));
+  if (n >= 0) course.niveau = n;
+  course.modeAvant = mode;
+  viesInfinies(ram);
+  course.vies = octet(ram, 0xfffe12);
+}
+
 // Zone en cours ("zone-acte"), y compris pendant le panneau de titre ($8C) ; null hors des niveaux.
 export const niveauActuel = (ram) =>
   (octet(ram, 0xfff600) & 0x7f) === 0x0c ? `${octet(ram, 0xfffe10)}-${octet(ram, 0xfffe11)}` : null;
