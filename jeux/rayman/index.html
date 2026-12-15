@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rayman · La Salle de Jeux</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@400;500&display=swap">
+<link rel="stylesheet" href="../../commun/style.css?v=10">
+<style>
+  .entete { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; }
+  .entete a { font-size: 14px; }
+  .grille { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; }
+  .colonne { display: grid; gap: 20px; align-content: start; }
+  #ecrans { display: grid; gap: 8px; }
+  .ecran { width: 100%; aspect-ratio: 4 / 3; background: #000; border: 2px solid var(--bord); border-radius: 4px; }
+  .large .ecran { aspect-ratio: 16 / 9; }
+  .ecran canvas { display: block; width: 100%; height: 100%; object-fit: fill; image-rendering: pixelated; }
+  #ecrans:fullscreen { background: #000; place-content: center; }
+  #ecrans:fullscreen .ecran { border: 0; border-radius: 0; width: auto; height: 100vh; max-width: 100vw; }
+  /* à deux sur le même PC : les écrans côte à côte sur toute la largeur, les panneaux dessous */
+  .page.deux { max-width: 1700px; }
+  .deux .grille { grid-template-columns: minmax(0, 1fr); }
+  .deux #ecrans { grid-template-columns: 1fr 1fr; }
+  .deux #ecrans:fullscreen .ecran { width: calc(50vw - 4px); height: auto; }
+  .deux .colonne { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  @media (max-width: 820px) { .grille { grid-template-columns: minmax(0, 1fr); } }
+  .options { display: grid; gap: 10px; margin-bottom: 16px; }
+  .options label.case { display: flex; gap: 8px; align-items: center; color: var(--texte); }
+  .options input[type="range"] { width: 100%; accent-color: var(--or); }
+  #reglages { display: grid; gap: 12px; justify-items: start; }
+  #reglages h2 { margin: 8px 0 0; }
+  .persos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+  .persos button {
+    display: grid; gap: 6px; padding: 8px 4px; font-size: 8px;
+    background: var(--fond); color: var(--texte); border: 2px solid var(--bord); box-shadow: none;
+  }
+  .persos button[aria-pressed="true"] { border-color: var(--or); background: #4a2468; }
+  .persos span { display: grid; grid-template-columns: repeat(3, 1fr); height: 14px; border-radius: 2px; overflow: hidden; }
+  #joueurs { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 14px; font-size: 14px; }
+  /* 18 cases = les 18 étapes de la carte, regroupées par monde */
+  .piste { display: grid; grid-template-columns: repeat(18, 1fr); gap: 2px; margin: 6px 0 4px; }
+  .piste i { height: 8px; background: rgb(255 255 255 / 0.18); border-radius: 1px; }
+  .piste i:is(:nth-child(4), :nth-child(8), :nth-child(11), :nth-child(14), :nth-child(17)) { margin-right: 3px; }
+  .piste .fait { background: var(--c); }
+  .piste .ici { background: var(--c); box-shadow: 0 0 0 2px var(--or); }
+  .fini { color: var(--or); font-weight: 500; }
+  #info-course:empty, #erreur:empty { display: none; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 12px; font-size: 14px; }
+  dt { color: var(--or); }
+  dd { margin: 0; color: var(--doux); }
+  #erreur { color: var(--cerise); }
+  /* Thème « forêt de rêve » : crépuscule violet, mousse et grandes fleurs (décor dessiné par decor.js) */
+  :root { --fond: #1c1036; --panneau: #2c1a50; --bord: #7a4bb5; --texte: #fff6ff; --doux: #dcc8f2; --or: #ffd95a; --cerise: #ff8095; }
+  body { background: linear-gradient(#3a1d6e, #a3519f 60%, #f2a58e) fixed; padding-bottom: 240px; }
+  h1 { text-shadow: 3px 3px 0 #3a1d6e; }
+  .entete { background: rgb(28 16 54 / 0.75); padding: 10px 16px; border-radius: 4px; }
+  .panneau { border-width: 3px; box-shadow: 0 4px 0 #1c1036; }
+  button.secondaire { background: #7a3fb0; box-shadow: 0 4px 0 #3a1d6e; }
+</style>
+</head>
+<body>
+<div class="page" id="page">
+  <header class="entete">
+    <a href="../../">← Salle de jeux</a>
+    <h1>Rayman</h1>
+    <span class="doux" id="statut">Connexion au salon…</span>
+  </header>
+
+  <div class="grille">
+    <div>
+      <div id="ecrans" hidden></div>
+      <section id="reglages" class="panneau">
+        <h2>1. Ton disque</h2>
+        <p class="doux">Choisis le dossier de ton Rayman PlayStation, version européenne : celui qui contient le fichier .cue et les .bin (dézippe-le avant). Rien n'est envoyé : le jeu est lu directement sur ton ordi.</p>
+        <button class="secondaire" id="choisir" type="button">Choisir le dossier</button>
+        <input type="file" id="dossier" webkitdirectory hidden>
+        <p id="disque-info" class="doux" aria-live="polite"></p>
+        <h2>2. C'est parti</h2>
+        <div class="ligne">
+          <button id="jouer" type="button" disabled>Jouer</button>
+          <button id="jouer-deux" class="secondaire" type="button" disabled>À deux sur ce PC</button>
+        </div>
+        <p class="doux">Dans les deux cas, les potes du salon jouent avec toi en ligne : tu les vois dans ton niveau.</p>
+      </section>
+      <p id="erreur" role="alert"></p>
+    </div>
+
+    <div class="colonne">
+      <aside class="panneau">
+        <h2 id="t-perso1">Ta couleur</h2>
+        <div class="persos" id="persos1" role="group" aria-labelledby="t-perso1"></div>
+        <div id="bloc-perso2" hidden>
+          <h2 id="t-perso2">Couleur du joueur 2</h2>
+          <div class="persos" id="persos2" role="group" aria-labelledby="t-perso2"></div>
+        </div>
+        <h2>Réglages</h2>
+        <div class="options">
+          <label>Volume <input type="range" id="volume" min="0" max="100"></label>
+          <label class="case"><input type="checkbox" id="large"> Écran large 16:9</label>
+          <button class="secondaire" id="plein-ecran" type="button" disabled>Plein écran</button>
+          <p class="doux" id="vitesse"></p>
+        </div>
+      </aside>
+      <aside class="panneau">
+        <h2>Touches</h2>
+        <dl id="touches-solo">
+          <dt>Flèches / ZQSD</dt><dd>Bouger, s'accrocher, ramper</dd>
+          <dt>Espace / X</dt><dd>Sauter (deux fois : hélicoptère, une fois le pouvoir gagné)</dd>
+          <dt>C</dt><dd>Poing : garde appuyé pour charger</dd>
+          <dt>V</dt><dd>Action : courir, une fois le pouvoir gagné</dd>
+          <dt>Entrée</dt><dd>Start (pause)</dd>
+          <dt>Retour arrière</dt><dd>Select : pendant la pause, quitter le niveau</dd>
+        </dl>
+        <dl id="touches-deux" hidden>
+          <dt>Joueur 1</dt><dd>ZQSD bouger · F sauter · G poing · H action · 1 start · 2 select</dd>
+          <dt>Joueur 2</dt><dd>Flèches bouger · K sauter · L poing · M action (ou 1, 2, 3 du pavé numérique) · Entrée start · Retour arrière select</dd>
+        </dl>
+        <p class="doux">Manette : branche-la et appuie sur un bouton. À deux avec une seule manette, elle va au joueur 2.</p>
+        <p class="doux">Vies infinies. Dans le jeu, réponds « oui » à la carte mémoire pour sauvegarder : la partie reste dans ce navigateur.</p>
+      </aside>
+      <section class="panneau" aria-labelledby="t-course">
+        <h2 id="t-course">La course</h2>
+        <ul id="joueurs"></ul>
+        <p class="doux" id="seul">Personne d'autre pour l'instant. Envoie le lien du salon à ton pote depuis l'accueil.</p>
+        <p class="doux" id="info-course" aria-live="polite"></p>
+        <button class="secondaire" id="reset" type="button">Nouvelle course (tout le monde)</button>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="../../vendor/mqtt.min.js"></script>
+<script type="module">
+  // ?v= : GitHub Pages laisse les fichiers 10 min en cache ; changer le numéro force le rechargement après une mise à jour
+  import { PERSOS, ETAPES, teinteDe, couleurCss } from "./jeu.js?v=1";
+  import { rejoindre, salon, pseudo } from "../../commun/salle.js?v=10";
+  import { ligneJoueur, entier } from "../../commun/course.js?v=2";
+
+  const VERSION = 1;
+  const $ = (id) => document.getElementById(id);
+  const memoire = {
+    lire(cle) { try { return localStorage.getItem(cle); } catch { return null; } },
+    ecrire(cle, v) { try { localStorage.setItem(cle, v); } catch {} },
+  };
+  // Base du navigateur : le dossier choisi et les cartes mémoire (trop gros pour localStorage)
+  const base = new Promise((ok, non) => {
+    const r = indexedDB.open("rayman", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("tout");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => non(r.error);
+  });
+  async function dansBase(mode, action) {
+    const t = (await base).transaction("tout", mode);
+    const r = action(t.objectStore("tout"));
+    return new Promise((ok, non) => { t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => non(t.error); });
+  }
+  const relire = (cle) => dansBase("readonly", (s) => s.get(cle)).catch(() => null);
+  const garder = (cle, v) => dansBase("readwrite", (s) => s.put(v, cle));
+
+  // --- Le disque : un dossier lu sur place, jamais copié ---
+  let disque = null; // { cue, fichiers }
+  async function prendreDisque(fichiers, nom) {
+    disque = null;
+    $("jouer").disabled = $("jouer-deux").disabled = true;
+    const fCue = fichiers.find((f) => /\.cue$/i.test(f.name));
+    if (!fCue) return dire("Pas de fichier .cue ici. Choisis le dossier qui contient le .cue et les .bin.");
+    const cue = await fCue.text();
+    const pistes = [...cue.matchAll(/^\s*FILE\s+"([^"]+)"/gim)].map((m) => m[1].split(/[\\/]/).pop());
+    const bins = pistes.map((p) => fichiers.find((f) => f.name.toLowerCase() === p.toLowerCase()));
+    if (!bins.length || bins.includes(undefined)) return dire(`Il manque le fichier « ${pistes[bins.indexOf(undefined)] ?? ".bin"} » dans ce dossier.`);
+    const debut = new TextDecoder("latin1").decode(await bins[0].slice(0, 96 * 1024).arrayBuffer());
+    if (!debut.includes("SLES_000.49")) return dire("Ce disque n'est pas Rayman PlayStation en version européenne (SLES-00049). Les autres versions ne marchent pas ici.");
+    disque = { cue, fichiers: bins };
+    $("jouer").disabled = $("jouer-deux").disabled = false;
+    $("choisir").textContent = "Changer de dossier";
+    dire(`✓ ${nom}`);
+  }
+  const dire = (texte) => { $("disque-info").textContent = texte; };
+  const lireDossier = async (dossier) => {
+    const fichiers = [];
+    for await (const f of dossier.values()) if (f.kind === "file" && /\.(cue|bin)$/i.test(f.name)) fichiers.push(await f.getFile());
+    await prendreDisque(fichiers, dossier.name);
+  };
+  // Chrome et Edge savent retenir un dossier (avec une autorisation à redonner) ; ailleurs on le rechoisit à chaque visite
+  let connu = await relire("dossier");
+  if (connu) {
+    if (await connu.queryPermission() === "granted") await lireDossier(connu).catch(() => { connu = null; });
+    else $("choisir").textContent = `Rouvrir « ${connu.name} »`;
+  }
+  $("choisir").addEventListener("click", async () => {
+    if (!window.showDirectoryPicker) return $("dossier").click();
+    try {
+      if (!connu || disque || await connu.requestPermission() !== "granted") connu = await showDirectoryPicker({ id: "rayman" });
+      await lireDossier(connu);
+      if (disque) await garder("dossier", connu);
+    } catch (e) {
+      if (e.name !== "AbortError") { // dossier déplacé, effacé… : le prochain clic en fera choisir un autre
+        connu = null;
+        $("choisir").textContent = "Choisir le dossier";
+        dire("Impossible de lire ce dossier. Réessaie en le choisissant à nouveau.");
+      }
+    }
+  });
+  $("dossier").addEventListener("change", () => {
+    const f = [...$("dossier").files];
+    if (f.length) prendreDisque(f, f[0].webkitRelativePath.split("/")[0]);
+  });
+
+  // --- Couleurs : une pastille tunique / foulard / cheveux par perso, modifiable en pleine partie ---
+  const ORIGINE = [17 | 3 << 5 | 15 << 10, 30 | 3 << 5, 27 | 20 << 5 | 5 << 10]; // tunique, foulard, cheveux du jeu
+  const persoGarde = (cle, defaut) => (PERSOS[memoire.lire(cle)] ? memoire.lire(cle) : defaut);
+  const persos = { 1: persoGarde("rayman-perso1", "rayman"), 2: persoGarde("rayman-perso2", "ocean") };
+  function afficherPersos(numero) {
+    $("persos" + numero).replaceChildren(...Object.entries(PERSOS).map(([cle, p]) => {
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.setAttribute("aria-pressed", cle === persos[numero]);
+      const pastille = document.createElement("span");
+      pastille.append(...ORIGINE.map((c) => {
+        const i = document.createElement("i");
+        i.style.background = couleurCss(teinteDe(cle)(c));
+        return i;
+      }));
+      bouton.append(pastille, p.nom);
+      bouton.addEventListener("click", () => {
+        persos[numero] = cle;
+        memoire.ecrire("rayman-perso" + numero, cle);
+        locaux[numero - 1]?.moteur.postMessage({ type: "perso", perso: cle });
+        afficherPersos(numero);
+        $("persos" + numero).querySelector("[aria-pressed=true]").focus();
+      });
+      return bouton;
+    }));
+  }
+
+  // --- En ligne ---
+  const locaux = []; // joueurs de ce PC : { numero, moteur, reseau, infos, boutons }
+  const potes = new Map(); // joueurs du salon : id → infos
+  const VIDE = { etape: null, avance: 0, cages: 0, morts: 0, chrono: null, fini: null };
+  const nomLocal = (numero) => (numero === 1 ? pseudo() : `${pseudo().slice(0, 12)} (2)`);
+  const versMoteurs = (m, sauf) => locaux.forEach((j) => j !== sauf && j.moteur.postMessage(m));
+
+  const reseau = rejoindre("rayman", (m) => {
+    if (locaux.some((j) => j.reseau.id === m.id)) return; // l'autre joueur de ce PC : déjà transmis en direct
+    if (m.reset === true) return recommencer(String(m.pseudo).slice(0, 16));
+    const p = {
+      pseudo: String(m.pseudo).slice(0, 16),
+      perso: Object.hasOwn(PERSOS, m.perso) ? m.perso : "rayman",
+      vu: Date.now(),
+      etape: entier(m.etape, ETAPES.length - 1), avance: entier(m.avance, ETAPES.length - 1) ?? 0, cages: entier(m.cages, 255) ?? 0,
+      morts: entier(m.morts, 1e5) ?? 0, chrono: entier(m.chrono, 1e7), fini: entier(m.fini, 1e7),
+    };
+    potes.set(m.id, p);
+    if (Array.isArray(m.etats)) versMoteurs({ type: "pote", id: m.id, pseudo: p.pseudo, perso: p.perso, etats: m.etats.slice(0, 12) });
+  });
+
+  // --- La course ---
+  function recommencer(par) {
+    versMoteurs({ type: "recommencer" });
+    $("info-course").textContent = `Nouvelle course lancée par ${par}.`;
+  }
+  $("reset").addEventListener("click", () => {
+    if (!confirm("Relancer une nouvelle course pour tout le salon ? Le jeu redémarre chez tout le monde, chronos et morts à zéro. Les parties sauvegardées restent.")) return;
+    reseau.envoyer({ reset: true }, true);
+    recommencer("toi");
+  });
+  const jeuCourse = { cases: ETAPES.length, nomPerso: (p) => PERSOS[p].nom, couleur: (p) => couleurCss(teinteDe(p)(27 | 8 << 5 | 22 << 10)) };
+  const enLigne = (j) => ({ ...j, niveau: j.etape === null ? null : j.avance, lieu: j.etape === null ? "menu" : `${ETAPES[j.etape][2]} · ${j.cages} cage${j.cages > 1 ? "s" : ""}` });
+
+  let images = 0;
+  setInterval(() => {
+    $("vitesse").textContent = `Version ${VERSION}` + (locaux.length ? ` · ${images} images/s (normal : 50)` : "");
+    images = 0;
+  }, 1000);
+  setInterval(() => {
+    for (const [id, p] of potes) {
+      if (Date.now() - p.vu < 5000) continue;
+      potes.delete(id);
+      versMoteurs({ type: "oublier", id });
+    }
+    if (!locaux.length) reseau.envoyer({ perso: persos[1], ...VIDE });
+    $("statut").textContent = reseau.connecte() ? `Salon « ${salon()} »` : "Connexion au salon…";
+    const moi = locaux.length ? locaux.map((j) => ({ ...j.infos, pseudo: nomLocal(j.numero), perso: persos[j.numero], moi: true })) : [{ ...VIDE, pseudo: pseudo(), perso: persos[1], moi: true }];
+    $("joueurs").replaceChildren(...[...moi, ...potes.values()].map((j) => ligneJoueur(enLigne(j), jeuCourse)));
+    $("seul").hidden = potes.size > 0;
+  }, 500);
+
+  // --- Réglages : volume et format d'écran ---
+  let son = null; // créé au lancement (le son ne démarre qu'après un clic)
+  let volume = null;
+  $("volume").value = Number(memoire.lire("volume") ?? 80);
+  $("large").checked = memoire.lire("rayman-large") === "oui";
+  function appliquerReglages() {
+    if (volume) volume.gain.value = ($("volume").value / 100) ** 2; // au carré : l'oreille entend mieux la différence en bas
+    $("ecrans").classList.toggle("large", $("large").checked);
+  }
+  $("volume").addEventListener("input", () => {
+    memoire.ecrire("volume", $("volume").value);
+    appliquerReglages();
+  });
+  $("large").addEventListener("change", () => {
+    memoire.ecrire("rayman-large", $("large").checked ? "oui" : "non");
+    appliquerReglages();
+  });
+  $("plein-ecran").addEventListener("click", () => $("ecrans").requestFullscreen?.().catch(() => {}));
+  appliquerReglages();
+
+  // --- Commandes : touches par place sur le clavier (KeyW = Z en AZERTY) ---
+  const SAUT = 1, POING = 2, SELECT = 4, START = 8, HAUT = 16, BAS = 32, GAUCHE = 64, DROITE = 128, ACTION = 256;
+  const FLECHES = { ArrowUp: HAUT, ArrowDown: BAS, ArrowLeft: GAUCHE, ArrowRight: DROITE, Enter: START, Backspace: SELECT };
+  const ZQSD = { KeyW: HAUT, KeyS: BAS, KeyA: GAUCHE, KeyD: DROITE };
+  const SOLO = [{ ...FLECHES, ...ZQSD, Space: SAUT, KeyX: SAUT, KeyC: POING, KeyV: ACTION }];
+  const A_DEUX = [
+    { ...ZQSD, KeyF: SAUT, KeyG: POING, KeyH: ACTION, Digit1: START, Digit2: SELECT },
+    { ...FLECHES, KeyK: SAUT, KeyL: POING, Semicolon: ACTION, Numpad1: SAUT, Numpad2: POING, Numpad3: ACTION },
+  ];
+  let touches = SOLO;
+  const appuyees = new Set();
+  addEventListener("keydown", (e) => {
+    if (!locaux.length || e.ctrlKey || e.metaKey || !touches.some((t) => t[e.code])) return;
+    appuyees.add(e.code);
+    e.preventDefault();
+    envoyerManettes();
+  });
+  addEventListener("keyup", (e) => { if (appuyees.delete(e.code)) envoyerManettes(); });
+  addEventListener("blur", () => { appuyees.clear(); envoyerManettes(); });
+  const BOUTONS_PAD = [SAUT, ACTION, POING, 512, 1024, 2048, 0, 0, SELECT, START, 0, 0, HAUT, BAS, GAUCHE, DROITE]; // manette standard
+  function lirePad(pad) {
+    if (!pad) return 0;
+    let b = 0;
+    BOUTONS_PAD.forEach((bit, i) => { if (pad.buttons[i]?.pressed) b |= bit; });
+    if (pad.axes[0] < -0.5) b |= GAUCHE;
+    if (pad.axes[0] > 0.5) b |= DROITE;
+    if (pad.axes[1] < -0.5) b |= HAUT;
+    if (pad.axes[1] > 0.5) b |= BAS;
+    return b;
+  }
+  function envoyerManettes() {
+    const pads = [...(navigator.getGamepads?.() ?? [])].filter(Boolean);
+    if (locaux.length === 2 && pads.length === 1) pads.unshift(null); // une seule manette à deux : joueur 2
+    locaux.forEach((j, i) => {
+      let boutons = lirePad(pads[i]);
+      for (const c of appuyees) boutons |= touches[i][c] ?? 0;
+      if (boutons !== j.boutons) j.moteur.postMessage({ type: "manette", boutons: j.boutons = boutons });
+    });
+  }
+
+  // --- Lancer la partie ---
+  async function ajouterJoueur(numero) {
+    const toile = document.createElement("canvas");
+    toile.setAttribute("aria-label", `Écran du joueur ${numero}`);
+    const cadre = document.createElement("div");
+    cadre.className = "ecran";
+    cadre.append(toile);
+    $("ecrans").append(cadre);
+    const moteur = new Worker("moteur.js?v=1", { type: "module" });
+    const j = { numero, moteur, reseau: numero === 1 ? reseau : rejoindre("rayman", () => {}), infos: VIDE, boutons: 0 };
+    let prochainSon = 0;
+    moteur.onerror = (e) => echec(e.message);
+    moteur.onmessage = ({ data: m }) => {
+      if (m.type === "son") {
+        if (numero === 1) images++;
+        const tampon = son.createBuffer(2, Math.max(1, m.gauche.length), 44100);
+        tampon.copyToChannel(m.gauche, 0);
+        tampon.copyToChannel(m.droite, 1);
+        if (prochainSon < son.currentTime || prochainSon > son.currentTime + 0.3) prochainSon = son.currentTime + 0.06;
+        const source = son.createBufferSource();
+        source.buffer = tampon;
+        source.connect(volume);
+        source.start(prochainSon);
+        prochainSon += m.gauche.length / 44100;
+      } else if (m.type === "etats") {
+        j.infos = m.infos;
+        const envoi = { perso: persos[numero], pseudo: nomLocal(numero), etats: m.etats };
+        j.reseau.envoyer({ ...envoi, ...m.infos });
+        versMoteurs({ type: "pote", id: j.reseau.id, ...envoi }, j);
+      } else if (m.type === "carte") {
+        garder("carte" + numero, m.octets).catch(() => { $("erreur").textContent = "Ce navigateur refuse d'enregistrer la sauvegarde du jeu."; });
+      } else if (m.type === "erreur") echec(m.message);
+    };
+    locaux.push(j);
+    const sauvegarde = await relire("carte" + numero);
+    const ecran = toile.transferControlToOffscreen();
+    // le joueur 2 n'a que ses bruitages : deux musiques décalées seraient inécoutables
+    moteur.postMessage({ type: "demarrer", toile: ecran, ...disque, sauvegarde, perso: persos[numero], musique: numero === 1 }, [ecran]);
+  }
+  const echec = (message) => { $("erreur").textContent = `Le jeu n'a pas pu se lancer : ${message}. Recharge la page pour réessayer.`; };
+
+  async function jouer(nombre) {
+    $("reglages").hidden = true;
+    $("ecrans").hidden = false;
+    $("plein-ecran").disabled = false;
+    son = new AudioContext({ sampleRate: 44100 });
+    volume = son.createGain();
+    volume.connect(son.destination);
+    appliquerReglages();
+    if (nombre === 2) {
+      touches = A_DEUX;
+      $("page").classList.add("deux");
+      $("t-perso1").textContent = "Couleur du joueur 1";
+      $("bloc-perso2").hidden = $("touches-deux").hidden = false;
+      $("touches-solo").hidden = true;
+      afficherPersos(2);
+    }
+    for (let k = 1; k <= nombre; k++) await ajouterJoueur(k);
+    document.activeElement?.blur();
+    (function boucle() { // les manettes se lisent à chaque image de l'écran
+      requestAnimationFrame(boucle);
+      envoyerManettes();
+    })();
+  }
+  $("jouer").addEventListener("click", () => jouer(1));
+  $("jouer-deux").addEventListener("click", () => jouer(2));
+  document.addEventListener("visibilitychange", () => versMoteurs({ type: "actif", actif: !document.hidden })); // onglet caché : pause
+  afficherPersos(1);
+  window.raymanDebug = { prendreDisque, locaux, potes }; // pour tester depuis la console
+</script>
+<script type="module" src="decor.js?v=1"></script>
+</body>
+</html>

@@ -66,7 +66,7 @@ export function rejoindre(jeu, recevoir) {
     id: moi,
     // fiable : le relais accuse réception et le message est renvoyé si besoin (pour les messages rares et importants)
     envoyer(m, fiable = false) {
-      if (client.connected) client.publish(sujet, JSON.stringify({ ...m, id: moi, pseudo: pseudoActuel }), { qos: fiable ? 1 : 0 });
+      if (client.connected) client.publish(sujet, JSON.stringify({ pseudo: pseudoActuel, ...m, id: moi }), { qos: fiable ? 1 : 0 });
     },
     connecte: () => client.connected,
   };

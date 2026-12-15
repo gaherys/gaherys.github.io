@@ -11,7 +11,7 @@ export const duree = (s) => {
 // Valeur venue du réseau : un entier entre 0 et max, sinon null.
 export const entier = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null);
 
-// j : { pseudo, moi, perso, niveau (index ou null), morts, chrono (s ou null), fini (s ou null) }
+// j : { pseudo, moi, perso, niveau (index ou null), lieu (texte, si différent du nom du niveau), morts, chrono (s ou null), fini (s ou null) }
 // jeu : { cases, nomNiveau(i), nomPerso(perso), couleur(perso) }
 export function ligneJoueur(j, jeu) {
   const li = document.createElement("li");
@@ -19,7 +19,7 @@ export function ligneJoueur(j, jeu) {
   nom.textContent = j.pseudo + (j.moi ? " (toi)" : "");
   const ou = document.createElement("span");
   ou.className = "doux";
-  const niveau = j.niveau === null ? "écran titre" : jeu.nomNiveau(j.niveau);
+  const niveau = j.lieu ?? (j.niveau === null ? "écran titre" : jeu.nomNiveau(j.niveau));
   ou.textContent = ` · ${jeu.nomPerso(j.perso)} · ${j.fini !== null ? "terminé !" : niveau}`;
   const piste = document.createElement("div");
   piste.className = "piste";

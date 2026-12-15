@@ -1,2 +1,6 @@
 *.nes
 ref/
+*.bin
+*.cue
+*.iso
+*.chd
