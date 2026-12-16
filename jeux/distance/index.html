@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Jeu à distance · La Salle de Jeux</title>
+<title>Sonic et le Chevalier Noir · La Salle de Jeux</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@400;500&display=swap">
 <link rel="stylesheet" href="../../commun/style.css?v=10">
@@ -15,10 +15,13 @@
   .colonne { display: grid; gap: 20px; align-content: start; }
   .bloc { display: grid; gap: 12px; justify-items: start; }
   .bloc h2, .bloc p { margin: 0; }
-  #ecran { aspect-ratio: 16 / 9; background: #000; border: 2px solid var(--bord); border-radius: 4px; margin-bottom: 20px; }
+  #ecran { aspect-ratio: 16 / 9; background: #000; border: 2px solid var(--bord); border-radius: 4px; }
   #ecran > * { display: block; width: 100%; height: 100%; object-fit: contain; }
   #ecran:fullscreen { border: 0; border-radius: 0; }
   #lien { font-size: 13px; }
+  ol { margin: 0; padding-left: 32px; display: grid; gap: 10px; }
+  ol li::marker { color: var(--or); font-family: var(--pixel); font-size: 11px; }
+  .bloc h3 { margin: 8px 0 0; font-size: 15px; color: var(--or); }
   .bloc label { width: 100%; }
   #volume { width: 100%; accent-color: var(--or); }
   .boutons { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; font-size: 12px; }
@@ -28,8 +31,9 @@
   dt { color: var(--or); }
   dd { margin: 0; color: var(--doux); }
   .gros { font-family: var(--pixel); font-size: 18px; color: var(--texte); }
-  #erreur:empty { display: none; }
-  #erreur { color: var(--cerise); background: var(--panneau); padding: 8px 12px; border-radius: 4px; }
+  #erreur:empty, #partage-info:empty { display: none; }
+  #erreur, #partage-info { margin: 0; background: var(--panneau); padding: 8px 12px; border-radius: 4px; }
+  #erreur { color: var(--cerise); }
   /* Thème « château au crépuscule » (décor dessiné par decor.js) */
   :root { --fond: #16122e; --panneau: #231b42; --bord: #6a5a9c; --texte: #fdf6e6; --doux: #cbbfe3; --or: #f5c451; --cerise: #ff8c7a; }
   body { background: linear-gradient(#1b1440, #5a2f63 60%, #c8694f) fixed; padding-bottom: 260px; }
@@ -43,28 +47,45 @@
 <div class="page">
   <header class="entete">
     <a href="../../">← Salle de jeux</a>
-    <h1>Jeu à distance</h1>
+    <h1>Sonic et le Chevalier Noir</h1>
     <span class="doux" id="statut" aria-live="polite">Connexion au salon…</span>
   </header>
 
   <div class="grille">
-    <div>
+    <div class="colonne">
       <div id="ecran" hidden></div>
       <p id="erreur" role="alert"></p>
+      <p id="partage-info" aria-live="polite"></p>
 
       <section id="hote" class="panneau bloc" hidden>
-        <h2>1. Ce que tu partages</h2>
-        <p class="doux">Le jeu tourne chez toi. Ton pote voit l'image, entend le son, et sa manette arrive ici. C'est la meilleure connexion qui doit héberger (la fibre).</p>
-        <div class="ligne">
-          <button id="essai" type="button">Essai rapide</button>
-          <button id="partager" class="secondaire" type="button">Partager un jeu</button>
-        </div>
-        <p class="doux">« Essai rapide » : une mini-arène pour mesurer le retard, sans rien installer. « Partager un jeu » : choisis <strong>la fenêtre du jeu</strong> plutôt que l'écran entier (ton pote verrait tout), et coche le partage du son.</p>
-        <p class="doux" id="partage-info" aria-live="polite"></p>
-        <h2>2. Le lien pour ton pote</h2>
-        <p class="doux">Envoie-le seulement à lui : celui qui a ce lien voit ce que tu partages.</p>
-        <label>Lien secret <input type="text" id="lien" readonly></label>
-        <button id="copier" class="secondaire" type="button">Copier le lien</button>
+        <h2>Tu es l'hôte</h2>
+        <p class="doux">Le jeu tourne sur ton PC, dans Dolphin. Ton pote le voit et y joue depuis le site, comme avec une deuxième manette branchée chez toi. L'hôte, c'est celui qui a déjà Dolphin et le jeu ; si vous les avez tous les deux, prenez la meilleure connexion.</p>
+        <h3>Le lien pour ton pote</h3>
+        <label>Lien secret : celui qui l'a voit ce que tu partages, alors envoie-le seulement à lui <input type="text" id="lien" readonly></label>
+        <button id="copier" type="button">Copier le lien</button>
+        <h3>D'abord, l'essai</h3>
+        <p class="doux">Une mini-arène pour sentir et mesurer le retard à deux, sans rien installer.</p>
+        <button id="essai" class="secondaire" type="button">Essai rapide</button>
+      </section>
+
+      <section id="guide" class="panneau bloc" hidden>
+        <h2>Jouer au vrai jeu</h2>
+        <h3>À faire une seule fois</h3>
+        <ol>
+          <li>Il te faut <a href="https://fr.dolphin-emu.org/download/" target="_blank" rel="noopener">Dolphin</a> et ta propre copie du jeu.</li>
+          <li>Dolphin fermé, télécharge et ouvre <a href="SalleDeJeux-manette.bat" download>notre petit programme</a>. Il règle Dolphin et lui passe la manette de ton pote. Windows prévient qu'il ne le connaît pas, c'est normal : on l'a fait nous-mêmes, et tu peux le lire dans le bloc-notes avant.</li>
+          <li>Ouvre Dolphin, clique sur <strong>Manettes</strong>. Mets <strong>Wiimote 1</strong> et <strong>Wiimote 2</strong> sur « Wiimote émulée ».</li>
+          <li>Wiimote 1 (toi) : <strong>Configurer</strong>, choisis le profil « Salle de jeux - hote (manette Xbox) », puis <strong>Charger</strong>. Avec une autre manette qu'une Xbox, il faudra régler tes boutons toi-même ici.</li>
+          <li>Wiimote 2 (ton pote) : pareil avec le profil « Salle de jeux - pote ».</li>
+        </ol>
+        <h3>À chaque partie</h3>
+        <ol>
+          <li>Ouvre le petit programme et laisse-le ouvert, puis lance le jeu dans Dolphin (pas en plein écran).</li>
+          <li><button id="brancher" class="secondaire" type="button">Brancher Dolphin</button> <span class="doux" id="pont-info" aria-live="polite">Si Chrome demande l'accès à ton réseau local, clique sur Autoriser.</span></li>
+          <li><button id="partager" class="secondaire" type="button">Partager le jeu</button> <span class="doux">Choisis la fenêtre du jeu, pas l'écran entier (ton pote verrait tout), et coche le son.</span></li>
+          <li>Clique sur la fenêtre du jeu et restes-y : Dolphin n'écoute les manettes que si elle est devant.</li>
+          <li>À l'écran titre, appuie sur A et B ensemble, puis choisis <strong>Battle</strong> (ouvert dès le début). Au choix des persos, ton pote appuie sur A pour entrer.</li>
+        </ol>
       </section>
 
       <section id="invite" class="panneau bloc" hidden>
@@ -100,15 +121,17 @@
         <button class="secondaire" id="plein-ecran" type="button">Plein écran</button>
       </section>
       <section class="panneau bloc">
-        <h2>Touches sans manette</h2>
+        <h2>Les commandes</h2>
         <dl>
-          <dt>Flèches / ZQSD</dt><dd>Stick gauche</dd>
-          <dt>Espace, C, X, V</dt><dd>A, B, X, Y</dd>
-          <dt>A, E, F, G</dt><dd>LB, RB, LT, RT</dd>
-          <dt>1, 2, 3, 4</dt><dd>Croix : haut, bas, gauche, droite</dd>
-          <dt>Entrée, Retour</dt><dd>Start, Select</dd>
+          <dt>Stick gauche</dt><dd>Bouger (clavier : flèches ou ZQSD)</dd>
+          <dt>A</dt><dd>Sauter, valider (Espace)</dd>
+          <dt>X ou RT</dt><dd>Coup d'épée (X ou G)</dd>
+          <dt>LT</dt><dd>Se protéger (F)</dd>
+          <dt>B</dt><dd>Soul Surge, revenir (C)</dd>
+          <dt>Croix</dt><dd>Menus (1 haut, 2 bas, 3 gauche, 4 droite)</dd>
+          <dt>Start</dt><dd>Pause (Entrée)</dd>
         </dl>
-        <p class="doux">Version 1</p>
+        <p class="doux">Version 2</p>
       </section>
     </div>
   </div>
@@ -116,7 +139,8 @@
 
 <script src="../../vendor/mqtt.min.js"></script>
 <script type="module">
-  import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "./liaison.js?v=1";
+  import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "./liaison.js?v=2";
+  import { brancherPont } from "./pont.js?v=2";
   import { lire, encoder, decoder, NOMS, TOUCHES, STICK } from "./manette.js?v=1";
   import { lancerEssai, CARRE } from "./essai.js?v=1";
   import { salon, pseudo } from "../../commun/salle.js?v=10";
@@ -170,7 +194,7 @@
 
   // --- Chez l'hôte ---
   async function etreHote() {
-    $("hote").hidden = false;
+    $("hote").hidden = $("guide").hidden = false;
     let cle = null;
     try { cle = sessionStorage.getItem("distance-cle"); } catch {} // le lien reste le même si l'hôte recharge la page
     if (!cleValide(cle ?? "")) cle = nouvelleCle();
@@ -185,17 +209,29 @@
     let partage = { video: null, son: null };
     let essai = null;
     let invite = { ...VIDE, numero: -1 };
+    let versDolphin = () => {};
+    const PONT = {
+      absent: "Le petit programme n'est pas ouvert (ou Chrome le bloque : clique sur l'icône à gauche de l'adresse et autorise le réseau local).",
+      attente: "Programme trouvé. Dolphin n'est pas encore ouvert.",
+      dolphin: "Dolphin est branché ✓",
+    };
+    $("brancher").addEventListener("click", () => {
+      $("brancher").disabled = true;
+      versDolphin = brancherPont((e) => dire("pont-info", PONT[e]));
+    });
     liaison = await heberger(cle, pseudo(), () => partage, {
       etat(e, nom) {
         changerEtat(e, nom);
         invite = { ...VIDE, numero: -1 }; // plus personne au bout : on relâche tout
         montrerManette(invite);
+        versDolphin(encoder(0, VIDE));
       },
       pret: () => annoncer(),
       manette(tampon) {
         const m = decoder(tampon);
         if (!m || m.numero <= invite.numero) return; // ancien message arrivé en retard
         invite = m;
+        versDolphin(tampon);
         montrerManette(m);
       },
       message(m) { if (m.type === "temoin" && essai) essai.etat.temoin = m.n | 0; },
