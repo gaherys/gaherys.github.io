@@ -64,7 +64,7 @@ assert.equal(p[38], 1); // PS
 assert.deepEqual([...p.subarray(40, 44)], [255, 255, 128, 64]); // vers le haut = plus grand
 assert.deepEqual([...p.subarray(44, 56)], [0, 0, 255, 0, 255, 255, 0, 0, 0, 0, 255, 128]); // gauche bas droite haut, carré croix rond triangle, R1 L1 R2 L2
 
-await pause(900); // la page se tait : tout doit se relâcher
+await pause(1300); // la page se tait (et le programme donne son état une fois par seconde) : tout doit se relâcher
 assert.deepEqual([...derniere().subarray(36, 42)], [0, 0, 0, 0, 128, 128]);
 assert(texte.includes("dolphin"), "la page sait que Dolphin est branché");
 envoyer(page, Buffer.alloc(5, 255)); // mauvaise taille : ignorée
