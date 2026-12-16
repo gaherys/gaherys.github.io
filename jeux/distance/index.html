@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jeu à distance · La Salle de Jeux</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@400;500&display=swap">
+<link rel="stylesheet" href="../../commun/style.css?v=10">
+<style>
+  .entete { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; }
+  .entete a { font-size: 14px; }
+  .grille { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  @media (max-width: 820px) { .grille { grid-template-columns: minmax(0, 1fr); } }
+  .colonne { display: grid; gap: 20px; align-content: start; }
+  .bloc { display: grid; gap: 12px; justify-items: start; }
+  .bloc h2, .bloc p { margin: 0; }
+  #ecran { aspect-ratio: 16 / 9; background: #000; border: 2px solid var(--bord); border-radius: 4px; margin-bottom: 20px; }
+  #ecran > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+  #ecran:fullscreen { border: 0; border-radius: 0; }
+  #lien { font-size: 13px; }
+  .bloc label { width: 100%; }
+  #volume { width: 100%; accent-color: var(--or); }
+  .boutons { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  .boutons li { border: 1px solid var(--bord); border-radius: 4px; padding: 2px 8px; color: var(--doux); }
+  .boutons .appui { background: var(--or); color: var(--fond); border-color: var(--or); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
+  dt { color: var(--or); }
+  dd { margin: 0; color: var(--doux); }
+  .gros { font-family: var(--pixel); font-size: 18px; color: var(--texte); }
+  #erreur:empty { display: none; }
+  #erreur { color: var(--cerise); background: var(--panneau); padding: 8px 12px; border-radius: 4px; }
+  /* Thème « château au crépuscule » (décor dessiné par decor.js) */
+  :root { --fond: #16122e; --panneau: #231b42; --bord: #6a5a9c; --texte: #fdf6e6; --doux: #cbbfe3; --or: #f5c451; --cerise: #ff8c7a; }
+  body { background: linear-gradient(#1b1440, #5a2f63 60%, #c8694f) fixed; padding-bottom: 260px; }
+  h1 { text-shadow: 3px 3px 0 #1b1440; }
+  .entete { background: rgb(22 18 46 / 0.75); padding: 10px 16px; border-radius: 4px; }
+  .panneau { border-width: 3px; box-shadow: 0 4px 0 #110d26; }
+  button.secondaire { background: #5a468f; box-shadow: 0 4px 0 #2c2150; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="entete">
+    <a href="../../">← Salle de jeux</a>
+    <h1>Jeu à distance</h1>
+    <span class="doux" id="statut" aria-live="polite">Connexion au salon…</span>
+  </header>
+
+  <div class="grille">
+    <div>
+      <div id="ecran" hidden></div>
+      <p id="erreur" role="alert"></p>
+
+      <section id="hote" class="panneau bloc" hidden>
+        <h2>1. Ce que tu partages</h2>
+        <p class="doux">Le jeu tourne chez toi. Ton pote voit l'image, entend le son, et sa manette arrive ici. C'est la meilleure connexion qui doit héberger (la fibre).</p>
+        <div class="ligne">
+          <button id="essai" type="button">Essai rapide</button>
+          <button id="partager" class="secondaire" type="button">Partager un jeu</button>
+        </div>
+        <p class="doux">« Essai rapide » : une mini-arène pour mesurer le retard, sans rien installer. « Partager un jeu » : choisis <strong>la fenêtre du jeu</strong> plutôt que l'écran entier (ton pote verrait tout), et coche le partage du son.</p>
+        <p class="doux" id="partage-info" aria-live="polite"></p>
+        <h2>2. Le lien pour ton pote</h2>
+        <p class="doux">Envoie-le seulement à lui : celui qui a ce lien voit ce que tu partages.</p>
+        <label>Lien secret <input type="text" id="lien" readonly></label>
+        <button id="copier" class="secondaire" type="button">Copier le lien</button>
+      </section>
+
+      <section id="invite" class="panneau bloc" hidden>
+        <h2>Rejoindre la partie</h2>
+        <p class="doux">Le jeu tourne chez ton pote. Branche ta manette (ou prends le clavier), puis clique.</p>
+        <button id="rejoindre" type="button">Rejoindre</button>
+      </section>
+    </div>
+
+    <div class="colonne">
+      <section class="panneau bloc" id="bloc-retard" hidden>
+        <h2>Le retard</h2>
+        <p class="gros" id="total">?</p>
+        <p class="doux" id="verdict">Entre ton appui et l'image qui change chez toi. Se mesure pendant l'« Essai rapide ».</p>
+        <button id="mesurer" class="secondaire" type="button" disabled>Mesurer</button>
+      </section>
+      <section class="panneau bloc">
+        <h2>La liaison</h2>
+        <dl>
+          <dt>État</dt><dd id="etat">en attente</dd>
+          <dt>Aller-retour</dt><dd id="ping">?</dd>
+          <dt>Image</dt><dd id="image">?</dd>
+        </dl>
+      </section>
+      <section class="panneau bloc">
+        <h2 id="t-manette">Manette</h2>
+        <ul class="boutons" id="boutons" aria-labelledby="t-manette"></ul>
+        <p class="doux" id="sticks"></p>
+      </section>
+      <section class="panneau bloc" id="bloc-reglages" hidden>
+        <h2>Réglages</h2>
+        <label>Volume <input type="range" id="volume" min="0" max="100"></label>
+        <button class="secondaire" id="plein-ecran" type="button">Plein écran</button>
+      </section>
+      <section class="panneau bloc">
+        <h2>Touches sans manette</h2>
+        <dl>
+          <dt>Flèches / ZQSD</dt><dd>Stick gauche</dd>
+          <dt>Espace, C, X, V</dt><dd>A, B, X, Y</dd>
+          <dt>A, E, F, G</dt><dd>LB, RB, LT, RT</dd>
+          <dt>1, 2, 3, 4</dt><dd>Croix : haut, bas, gauche, droite</dd>
+          <dt>Entrée, Retour</dt><dd>Start, Select</dd>
+        </dl>
+        <p class="doux">Version 1</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="../../vendor/mqtt.min.js"></script>
+<script type="module">
+  import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "./liaison.js?v=1";
+  import { lire, encoder, decoder, NOMS, TOUCHES, STICK } from "./manette.js?v=1";
+  import { lancerEssai, CARRE } from "./essai.js?v=1";
+  import { salon, pseudo } from "../../commun/salle.js?v=10";
+
+  const $ = (id) => document.getElementById(id);
+  const dire = (id, texte) => { if ($(id).textContent !== texte) $(id).textContent = texte; };
+  const cleDuLien = location.hash.slice(1);
+  const estInvite = cleValide(cleDuLien);
+  const VIDE = { boutons: 0, axes: [0, 0, 0, 0], gachettes: [0, 0] };
+  let liaison = null;
+
+  // --- Manette de ce PC ---
+  const appuyees = new Set();
+  let enJeu = false; // les touches ne sont prises que pendant une partie
+  addEventListener("keydown", (e) => {
+    if (!enJeu || e.ctrlKey || e.metaKey || e.altKey || !(e.code in TOUCHES || e.code in STICK)) return;
+    if (e.target.matches?.("input[type=text]")) return;
+    appuyees.add(e.code);
+    e.preventDefault();
+  });
+  addEventListener("keyup", (e) => appuyees.delete(e.code));
+  addEventListener("blur", () => appuyees.clear());
+  const maManette = () => lire([...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected), appuyees);
+
+  $("boutons").append(...NOMS.map((n) => Object.assign(document.createElement("li"), { textContent: n })));
+  function montrerManette(m) {
+    [...$("boutons").children].forEach((li, i) => li.classList.toggle("appui", !!(m.boutons >> i & 1)));
+    dire("sticks", `Sticks : ${m.axes.map((a) => a.toFixed(1)).join(" · ")}`);
+  }
+
+  // --- État de la liaison, des deux côtés ---
+  const ETATS = {
+    appel: (n) => `${n} arrive…`, new: () => "connexion…", connecting: () => "connexion…", connected: (n) => `connecté avec ${n}`,
+    disconnected: () => "coupure, ça essaie de revenir…", closed: (n) => `${n} est parti`, failed: () => "impossible",
+  };
+  let etat = "";
+  function changerEtat(e, nom) {
+    etat = e;
+    dire("etat", ETATS[e]?.(nom) ?? e);
+    $("erreur").textContent = e === "failed" ? "Vos deux box refusent la liaison directe. Essayez avec un autre réseau (partage de connexion du téléphone, par exemple)." : "";
+    if (estInvite) $("mesurer").disabled = e !== "connected";
+  }
+  setInterval(async () => {
+    if (liaison) dire("statut", liaison.connecte() ? `Salon « ${salon()} »` : "Connexion au salon…");
+    const pc = liaison?.pc();
+    if (pc?.connectionState !== "connected") return;
+    const c = await chiffres(pc);
+    dire("ping", c.ping === null ? "?" : `${c.ping} ms${c.ipv6 ? " (IPv6)" : ""}`);
+    dire("image", c.largeur ? `${c.largeur}×${c.hauteur}, ${c.images} images/s, ${c.debit.toFixed(1)} Mbit/s ${c.codec}` : "pas encore d'image");
+  }, 1000);
+
+  // --- Chez l'hôte ---
+  async function etreHote() {
+    $("hote").hidden = false;
+    let cle = null;
+    try { cle = sessionStorage.getItem("distance-cle"); } catch {} // le lien reste le même si l'hôte recharge la page
+    if (!cleValide(cle ?? "")) cle = nouvelleCle();
+    try { sessionStorage.setItem("distance-cle", cle); } catch {}
+    $("lien").value = `${location.origin}${location.pathname}?salon=${salon()}#${cle}`;
+    $("lien").addEventListener("focus", () => $("lien").select());
+    $("copier").addEventListener("click", async () => {
+      await navigator.clipboard.writeText($("lien").value).then(() => { $("copier").textContent = "Copié ✓"; }, () => $("lien").focus());
+      setTimeout(() => { $("copier").textContent = "Copier le lien"; }, 2000);
+    });
+
+    let partage = { video: null, son: null };
+    let essai = null;
+    let invite = { ...VIDE, numero: -1 };
+    liaison = await heberger(cle, pseudo(), () => partage, {
+      etat(e, nom) {
+        changerEtat(e, nom);
+        invite = { ...VIDE, numero: -1 }; // plus personne au bout : on relâche tout
+        montrerManette(invite);
+      },
+      pret: () => annoncer(),
+      manette(tampon) {
+        const m = decoder(tampon);
+        if (!m || m.numero <= invite.numero) return; // ancien message arrivé en retard
+        invite = m;
+        montrerManette(m);
+      },
+      message(m) { if (m.type === "temoin" && essai) essai.etat.temoin = m.n | 0; },
+    });
+    const annoncer = () => liaison.envoyer({ type: "partage", essai: !!essai });
+    dire("t-manette", "La manette de ton pote");
+    dire("etat", "en attente de ton pote");
+
+    function changerPartage(video, son, noeud) {
+      essai?.arreter();
+      essai = null;
+      enJeu = false;
+      partage.video?.stop();
+      partage.son?.stop();
+      partage = { video, son };
+      $("ecran").replaceChildren(...(noeud ? [noeud] : []));
+      $("ecran").hidden = !noeud;
+      liaison.changerFlux();
+    }
+    $("essai").addEventListener("click", () => {
+      const toile = document.createElement("canvas");
+      const nouveau = lancerEssai(toile, () => [maManette(), invite]);
+      changerPartage(nouveau.piste, null, toile);
+      essai = nouveau;
+      enJeu = true;
+      $("essai").blur();
+      dire("partage-info", "Essai rapide en cours. Toi aussi tu peux bouger, avec ta manette ou ton clavier.");
+      annoncer();
+    });
+    $("partager").addEventListener("click", async () => {
+      let flux;
+      try {
+        flux = await navigator.mediaDevices.getDisplayMedia({
+          video: { width: { max: 1280 }, height: { max: 720 }, frameRate: { ideal: 60 } },
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+          systemAudio: "include", windowAudio: "window",
+        });
+      } catch (e) {
+        if (e.name !== "NotAllowedError") $("erreur").textContent = `Ce navigateur n'arrive pas à partager l'écran (${e.message}). Essaie avec Chrome.`;
+        return;
+      }
+      const [video] = flux.getVideoTracks();
+      const [son = null] = flux.getAudioTracks();
+      video.contentHint = "motion";
+      if (son) son.contentHint = "music";
+      const apercu = Object.assign(document.createElement("video"), { muted: true, autoplay: true, srcObject: new MediaStream([video]) });
+      changerPartage(video, son, apercu);
+      video.addEventListener("ended", () => {
+        if (partage.video !== video) return;
+        changerPartage(null, null, null);
+        dire("partage-info", "Partage arrêté.");
+      });
+      dire("partage-info", son ? "Jeu partagé, avec le son." : "Jeu partagé, mais sans le son : pour l'avoir, recommence et coche le partage de l'audio dans la fenêtre de Chrome.");
+      annoncer();
+    });
+  }
+
+  // --- Chez l'invité ---
+  function etreInvite() {
+    $("invite").hidden = false;
+    const video = Object.assign(document.createElement("video"), { autoplay: true, playsInline: true });
+    $("rejoindre").addEventListener("click", async () => {
+      $("invite").hidden = true;
+      for (const id of ["ecran", "bloc-retard", "bloc-reglages"]) $(id).hidden = false;
+      $("ecran").append(video);
+      enJeu = true;
+      dire("t-manette", "Ta manette");
+      dire("etat", "on cherche ton pote (il doit avoir sa page ouverte)");
+      reglerVolume();
+      liaison = await rejoindreHote(cleDuLien, pseudo(), video, {
+        etat: changerEtat,
+        message(m) {
+          if (m.type !== "partage") return;
+          $("mesurer").hidden = m.essai !== true;
+        },
+      });
+      let numero = 0;
+      let dernier = "";
+      let envoye = 0;
+      const envoyer = () => {
+        const m = maManette();
+        const cle = JSON.stringify(m);
+        const t = performance.now();
+        if (cle === dernier && t - envoye < 50) return; // tout changement part aussitôt ; sinon un rappel, au cas où un message se perde
+        dernier = cle;
+        envoye = t;
+        liaison.envoyerManette(encoder(++numero, m));
+        montrerManette(m);
+      };
+      setInterval(envoyer, 4); // plus rapide que l'écran : chaque milliseconde compte
+    });
+
+    $("mesurer").addEventListener("click", async () => {
+      $("mesurer").disabled = true;
+      dire("total", "…");
+      const retards = await mesurer(video);
+      $("mesurer").disabled = etat !== "connected";
+      if (!retards.length) {
+        dire("total", "?");
+        return dire("verdict", "Pas réussi à mesurer. Ton pote a bien lancé l'« Essai rapide » ?");
+      }
+      const ms = Math.round(retards.sort((a, b) => a - b)[retards.length >> 1]);
+      dire("total", `${ms} ms`);
+      dire("verdict", ms < 80 ? "Très bon : presque comme chez lui." : ms < 130 ? "Jouable : un léger retard, comme sur certaines télés." : "On le sent : gênant pour un jeu de combat.");
+    });
+    $("volume").value = Number((() => { try { return localStorage.getItem("volume"); } catch { return null; } })() ?? 80);
+    const reglerVolume = () => { video.volume = ($("volume").value / 100) ** 2; };
+    $("volume").addEventListener("input", () => {
+      try { localStorage.setItem("volume", $("volume").value); } catch {}
+      reglerVolume();
+    });
+    $("plein-ecran").addEventListener("click", () => $("ecran").requestFullscreen?.().catch(() => {}));
+  }
+
+  // Demande à l'hôte de changer la couleur du carré témoin et chronomètre jusqu'à la voir changer dans l'image reçue.
+  async function mesurer(video) {
+    const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+    const blanc = () => {
+      const k = CARRE * video.videoWidth / 1280;
+      ctx.drawImage(video, k / 4, k / 4, k / 2, k / 2, 0, 0, 1, 1);
+      return ctx.getImageData(0, 0, 1, 1).data[0] > 127;
+    };
+    const attendre = (voulu, delai) => new Promise((ok) => {
+      const debut = performance.now();
+      (function voir() {
+        if (video.videoWidth && blanc() === voulu) return ok(performance.now() - debut);
+        if (performance.now() - debut > delai) return ok(null);
+        setTimeout(voir, 2);
+      })();
+    });
+    liaison.envoyer({ type: "temoin", n: 0 });
+    if (await attendre(false, 2000) === null) return [];
+    const retards = [];
+    for (let n = 1; n <= 15; n++) {
+      await new Promise((ok) => setTimeout(ok, 120 + Math.random() * 60)); // pas calé sur le rythme de l'image
+      liaison.envoyer({ type: "temoin", n });
+      const r = await attendre(n % 2 === 1, 1500);
+      if (r !== null) retards.push(r);
+    }
+    return retards;
+  }
+
+  if (estInvite) etreInvite();
+  else etreHote();
+  window.distanceDebug = { mesurer, liaison: () => liaison, maManette }; // pour tester depuis la console
+</script>
+<script type="module" src="decor.js?v=1"></script>
+</body>
+</html>
