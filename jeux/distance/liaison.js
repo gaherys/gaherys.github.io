@@ -178,8 +178,9 @@ function lireJson(d) {
   }
 }
 
-// Chiffres de la liaison : { ping (ms), relais, ipv6, images, largeur, hauteur, debit (Mbit/s), codec }
+// Chiffres de la liaison : { ping (ms), relais, ipv6, images, largeur, hauteur, debit (Mbit/s), codec, son (force moyenne du son envoyé, 0 à 1) }
 let avant = null;
+let avantSon = { e: 0, d: 0 };
 export async function chiffres(pc) {
   const s = [...(await pc.getStats()).values()];
   const transport = s.find((x) => x.type === "transport");
@@ -187,12 +188,17 @@ export async function chiffres(pc) {
   const image = s.find((x) => x.kind === "video" && (x.type === "inbound-rtp" || x.type === "outbound-rtp"));
   const local = s.find((x) => x.id === paire?.localCandidateId);
   const octets = image?.bytesReceived ?? image?.bytesSent ?? 0;
+  const piste = s.find((x) => x.type === "media-source" && x.kind === "audio");
+  const energie = { e: piste?.totalAudioEnergy ?? 0, d: piste?.totalSamplesDuration ?? 0 };
+  const duree = energie.d - avantSon.d;
+  const son = duree > 0 ? Math.sqrt(Math.max(0, energie.e - avantSon.e) / duree) : 0;
+  avantSon = energie;
   const debit = avant && image ? (octets - avant.octets) * 8 / (image.timestamp - avant.t) / 1000 : 0;
   avant = image && { octets, t: image.timestamp };
   return {
     ping: paire?.currentRoundTripTime === undefined ? null : Math.round(paire.currentRoundTripTime * 1000),
     ipv6: (local?.address ?? "").includes(":"),
-    images: Math.round(image?.framesPerSecond ?? 0), largeur: image?.frameWidth ?? 0, hauteur: image?.frameHeight ?? 0, debit: Math.max(0, debit),
+    images: Math.round(image?.framesPerSecond ?? 0), largeur: image?.frameWidth ?? 0, hauteur: image?.frameHeight ?? 0, debit: Math.max(0, debit), son,
     codec: s.find((x) => x.id === image?.codecId)?.mimeType?.replace("video/", "") ?? "",
   };
 }

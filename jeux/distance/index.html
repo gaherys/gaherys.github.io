@@ -31,8 +31,8 @@
   dt { color: var(--or); }
   dd { margin: 0; color: var(--doux); }
   .gros { font-family: var(--pixel); font-size: 18px; color: var(--texte); }
-  #erreur:empty, #partage-info:empty { display: none; }
-  #erreur, #partage-info { margin: 0; background: var(--panneau); padding: 8px 12px; border-radius: 4px; }
+  #erreur:empty, #alerte:empty, #partage-info:empty { display: none; }
+  #erreur, #alerte, #partage-info { margin: 0; background: var(--panneau); padding: 8px 12px; border-radius: 4px; }
   #erreur, .alerte { color: var(--cerise); }
   /* Thème « château au crépuscule » (décor dessiné par decor.js) */
   :root { --fond: #16122e; --panneau: #231b42; --bord: #6a5a9c; --texte: #fdf6e6; --doux: #cbbfe3; --or: #f5c451; --cerise: #ff8c7a; }
@@ -55,6 +55,7 @@
     <div class="colonne">
       <div id="ecran" hidden></div>
       <p id="erreur" role="alert"></p>
+      <p id="alerte" class="alerte" role="alert"></p>
       <p id="partage-info" aria-live="polite"></p>
 
       <section id="hote" class="panneau bloc" hidden>
@@ -78,13 +79,13 @@
           <li>Ouvre Dolphin, clique sur <strong>Manettes</strong>. Mets <strong>Wiimote 1</strong> et <strong>Wiimote 2</strong> sur « Wiimote émulée ».</li>
           <li>Wiimote 1 (toi) : <strong>Configurer</strong>, choisis le profil « Salle de jeux - hote (manette Xbox) », puis <strong>Charger</strong>. Avec une autre manette qu'une Xbox, il faudra régler tes boutons toi-même ici.</li>
           <li>Wiimote 2 (ton pote) : pareil avec le profil « Salle de jeux - pote ».</li>
+          <li>Toujours dans Manettes, coche <strong>Entrée en arrière-plan</strong> : sinon vos deux manettes s'arrêtent dès que tu cliques ailleurs (Discord, Chrome…).</li>
         </ol>
         <h3>À chaque partie</h3>
         <ol>
           <li>Ouvre le petit programme et laisse-le ouvert, puis lance le jeu dans Dolphin. Agrandis sa fenêtre au maximum (mais pas en plein écran) : plus elle est grande, plus ton pote voit net.</li>
-          <li><button id="brancher" class="secondaire" type="button">Brancher Dolphin</button> <span class="doux" id="pont-info" aria-live="polite">Si Chrome demande l'accès à ton réseau local, clique sur Autoriser.</span></li>
-          <li><button id="partager" class="secondaire" type="button">Partager le jeu</button> <span class="doux">Choisis la fenêtre du jeu, pas l'écran entier (ton pote verrait tout), et active « Partager aussi l'audio de l'appli » en bas : c'est éteint au départ.</span></li>
-          <li>Clique sur la fenêtre du jeu et restes-y : Dolphin n'écoute les manettes que si elle est devant.</li>
+          <li><button id="brancher" class="secondaire" type="button">Brancher Dolphin</button> <span class="doux" id="pont-info" aria-live="polite">Si Chrome demande l'accès à ton réseau local, clique sur Autoriser. Les fois d'après, ça se branche tout seul.</span></li>
+          <li><button id="partager" class="secondaire" type="button">Partager le jeu</button> <span class="doux">Choisis la fenêtre du jeu, pas l'écran entier (ton pote verrait tout), et active « Partager aussi l'audio de l'appli » en bas : c'est éteint au départ. Laisse Dolphin à 100 % dans le mélangeur de volume de Windows : ce que tu baisses là, ton pote l'a en moins aussi. Trop fort pour toi ? Baisse ton casque.</span></li>
           <li>À l'écran titre, appuie sur A et B ensemble, puis choisis <strong>Battle</strong> (ouvert dès le début). Au choix des persos, ton pote appuie sur A pour entrer.</li>
         </ol>
       </section>
@@ -109,6 +110,7 @@
           <dt>État</dt><dd id="etat">en attente</dd>
           <dt>Aller-retour</dt><dd id="ping">?</dd>
           <dt>Image</dt><dd id="image">?</dd>
+          <dt>Son</dt><dd id="son">?</dd>
         </dl>
       </section>
       <section class="panneau bloc">
@@ -132,7 +134,7 @@
           <dt>Croix</dt><dd>Menus (1 haut, 2 bas, 3 gauche, 4 droite)</dd>
           <dt>Start</dt><dd>Pause (Entrée)</dd>
         </dl>
-        <p class="doux">Version 5</p>
+        <p class="doux">Version 6</p>
       </section>
     </div>
   </div>
@@ -140,7 +142,7 @@
 
 <script src="../../vendor/mqtt.min.js"></script>
 <script type="module">
-  import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "./liaison.js?v=5";
+  import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "./liaison.js?v=6";
   import { brancherPont } from "./pont.js?v=2";
   import { lire, encoder, decoder, NOMS, TOUCHES, STICK } from "./manette.js?v=1";
   import { lancerEssai, CARRE } from "./essai.js?v=1";
@@ -178,6 +180,7 @@
     disconnected: () => "coupure, ça essaie de revenir…", closed: (n) => `${n} est parti`, failed: () => "impossible",
   };
   let etat = "";
+  let controler = () => {}; // chez l'hôte : vérifie chaque seconde que le son et la manette passent
   function changerEtat(e, nom) {
     etat = e;
     dire("etat", ETATS[e]?.(nom) ?? e);
@@ -187,8 +190,9 @@
   setInterval(async () => {
     if (liaison) dire("statut", liaison.connecte() ? `Salon « ${salon()} »` : "Connexion au salon…");
     const pc = liaison?.pc();
-    if (pc?.connectionState !== "connected") return;
+    if (pc?.connectionState !== "connected") return dire("alerte", "");
     const c = await chiffres(pc);
+    controler(c.son);
     dire("ping", c.ping === null ? "?" : `${c.ping} ms${c.ipv6 ? " (IPv6)" : ""}`);
     dire("image", c.largeur ? `${c.largeur}×${c.hauteur}, ${c.images} images/s, ${c.debit.toFixed(1)} Mbit/s ${c.codec}` : "pas encore d'image");
   }, 1000);
@@ -217,10 +221,28 @@
       attente: "Programme trouvé. Dolphin n'est pas encore ouvert.",
       dolphin: "Dolphin est branché ✓",
     };
-    $("brancher").addEventListener("click", () => {
+    let pont = "";
+    const brancher = () => {
+      if ($("brancher").disabled) return;
       $("brancher").disabled = true;
-      versDolphin = brancherPont((e) => dire("pont-info", PONT[e]));
-    });
+      versDolphin = brancherPont((e) => { pont = e; dire("pont-info", PONT[e]); });
+    };
+    $("brancher").addEventListener("click", brancher);
+    // déjà autorisé une autre fois : pas besoin de recliquer à chaque ouverture de la page
+    navigator.permissions?.query({ name: "loopback-network" }).then((p) => { if (p.state === "granted") brancher(); }, () => {});
+
+    let force = 0; // le plus fort des dernières secondes, pour ne pas s'alarmer d'un silence normal
+    controler = (niveau) => {
+      force = Math.max(niveau, force * 0.8);
+      const son = !partage.son ? "absent" : force < 0.003 ? "faible" : "ok";
+      dire("son", { absent: "pas partagé", faible: "partagé, mais presque muet", ok: "envoyé ✓" }[son]);
+      liaison.envoyer({ type: "son", son });
+      const soucis = [];
+      if (pont !== "dolphin") soucis.push(`La manette de ton pote n'arrive pas au jeu. ${PONT[pont] ?? "Clique sur « Brancher Dolphin »."}`);
+      if (son === "absent") soucis.push("Ton pote n'a pas le son : reclique sur « Partager le jeu » et active « Partager aussi l'audio de l'appli », en bas.");
+      if (son === "faible") soucis.push("Ton pote n'entend presque rien : remets Dolphin à 100 % dans le mélangeur de volume de Windows.");
+      dire("alerte", partage.video && !essai ? soucis.join(" ") : "");
+    };
     liaison = await heberger(cle, pseudo(), () => partage, {
       etat(e, nom) {
         changerEtat(e, nom);
@@ -277,6 +299,8 @@
       }
       const [video] = flux.getVideoTracks();
       const [son = null] = flux.getAudioTracks();
+      force = 0.1; // une quinzaine de secondes de patience avant de dire que c'est muet
+      brancher();
       video.contentHint = "motion";
       if (son) son.contentHint = "music";
       const apercu = Object.assign(document.createElement("video"), { muted: true, autoplay: true, srcObject: new MediaStream([video]) });
@@ -286,7 +310,7 @@
         changerPartage(null, null, null);
         dire("partage-info", "Partage arrêté.");
       });
-      const bilan = () => dire("partage-info", (son ? "Jeu partagé, avec le son." : "Jeu partagé, mais sans le son : pour l'avoir, reclique sur « Partager le jeu » dans Chrome ou Edge et active « Partager aussi l'audio de l'appli ».")
+      const bilan = () => dire("partage-info", (son ? "Jeu partagé, avec le son." : "Jeu partagé, mais SANS le son : reclique sur « Partager le jeu » (dans Chrome ou Edge) et active « Partager aussi l'audio de l'appli », en bas.")
         + (apercu.videoHeight < 900 ? ` Image en ${apercu.videoWidth}×${apercu.videoHeight} : agrandis la fenêtre du jeu, ton pote verra plus net.` : ""));
       apercu.addEventListener("resize", bilan); // aussi à la première image, et chaque fois que la fenêtre change de taille
       annoncer();
@@ -308,6 +332,7 @@
       liaison = await rejoindreHote(cleDuLien, pseudo(), video, {
         etat: changerEtat,
         message(m) {
+          if (m.type === "son") return dire("son", { absent: "ton pote ne le partage pas", faible: "presque muet chez ton pote", ok: "reçu ✓ (volume plus bas)" }[m.son] ?? "?");
           if (m.type !== "partage") return;
           $("mesurer").hidden = m.essai !== true;
         },
