@@ -157,7 +157,7 @@
         <h2>Les commandes</h2>
         <dl id="commandes"></dl>
         <p class="doux">Manette Xbox (ou pareille), ou clavier : la touche entre parenthèses.</p>
-        <p class="doux">Version 3</p>
+        <p class="doux">Version 4</p>
       </section>
     </div>
   </div>
@@ -166,14 +166,14 @@
 <script src="../../vendor/mqtt.min.js"></script>
 <script type="module">
   import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "../distance/liaison.js?v=7";
-  import { ouvrir } from "./moteur.js?v=3";
+  import { ouvrir } from "./moteur.js?v=4";
   import { nouvelEchange } from "./ensemble.js?v=2";
   import { CONSOLES, consoleDe, toucheConnue, lire } from "./touches.js?v=2";
   import { lireJeu } from "./fichier.js?v=2";
   import { ouvrirLobby, MODES } from "./lobby.js?v=1";
   import { salon, pseudo, changerPseudo, rejoindre } from "../../commun/salle.js?v=11";
 
-  const VERSION = 2; // à augmenter quand on recompile les émulateurs de vendor/ ou qu'on change ensemble.js ou moteur.js : deux versions ne jouent pas ensemble
+  const VERSION = 3; // à augmenter quand on recompile les émulateurs de vendor/ ou qu'on change ensemble.js ou moteur.js : deux versions ne jouent pas ensemble
   const $ = (id) => document.getElementById(id);
   const dire = (id, texte) => { if ($(id).textContent !== texte) $(id).textContent = texte; };
   const memoire = {

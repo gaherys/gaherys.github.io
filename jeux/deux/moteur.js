@@ -37,6 +37,18 @@ function memoireUtile(M, adresse, longueur) {
 
 // fabrique : le module de vendor/ ; jeu : voir lireJeu ; options : celles d'Emscripten
 export async function ouvrir(fabrique, jeu, options) {
+  // l'émulateur SNES écrit la langue du navigateur dans sa mémoire (LANG) : « fr » chez l'un, « fr-FR » chez l'autre,
+  // et les deux PC ne partent plus de la même mémoire. Le temps de l'allumage, même langue pour tout le monde.
+  const nav = globalThis.navigator;
+  if (nav) Object.defineProperty(nav, "language", { value: "C", configurable: true });
+  try {
+    return await allumer(fabrique, jeu, options);
+  } finally {
+    if (nav) delete nav.language;
+  }
+}
+
+async function allumer(fabrique, jeu, options) {
   const M = await fabrique(options);
   let adresse = 0;
   if (jeu.pistes) { // le pont ouvre « /jeu.cue », là où monterDisque le pose

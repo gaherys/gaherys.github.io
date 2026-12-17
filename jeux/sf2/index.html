@@ -153,7 +153,7 @@
           </tbody>
         </table>
         <p class="doux">Manette Xbox ou pareille. Pour se protéger, on recule. Sur un seul PC, une deuxième manette fait le joueur 2.</p>
-        <p class="doux">Version 2</p>
+        <p class="doux">Version 3</p>
       </section>
     </div>
   </div>
@@ -162,7 +162,7 @@
 <script src="../../vendor/mqtt.min.js"></script>
 <script type="module">
   import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "../distance/liaison.js?v=7";
-  import { ouvrir } from "../deux/moteur.js?v=3";
+  import { ouvrir } from "../deux/moteur.js?v=4";
   import { nouvelEchange } from "../deux/ensemble.js?v=2";
   import { lire } from "../deux/touches.js?v=2";
   import { lireJeu } from "../deux/fichier.js?v=2";
@@ -170,7 +170,7 @@
   import { salon, pseudo, changerPseudo, rejoindre } from "../../commun/salle.js?v=11";
   import { NOM, CODE, allerAuChoix } from "./jeu.js?v=1";
 
-  const VERSION = 2; // comme jeux/deux : à augmenter quand on recompile vendor/ ou qu'on change ensemble.js ou moteur.js
+  const VERSION = 3; // comme jeux/deux : à augmenter quand on recompile vendor/ ou qu'on change ensemble.js ou moteur.js
   const $ = (id) => document.getElementById(id);
   const dire = (id, texte) => { if ($(id).textContent !== texte) $(id).textContent = texte; };
   const memoire = {
