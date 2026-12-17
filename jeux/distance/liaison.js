@@ -96,7 +96,7 @@ export async function heberger(cle, nom, flux, actions) {
     if (p !== pc) return;
     const r = tv.sender.getParameters();
     if (r.encodings?.[0]) {
-      Object.assign(r.encodings[0], { maxBitrate: 15e6, maxFramerate: 60 });
+      Object.assign(r.encodings[0], { maxBitrate: 15e6, maxFramerate: 60, priority: "high", networkPriority: "high" });
       r.degradationPreference = "maintain-framerate"; // mieux vaut une image moins nette qu'une image en retard
       await tv.sender.setParameters(r).catch(() => {});
     }
@@ -138,7 +138,8 @@ export async function rejoindreHote(cle, nom, video, actions) {
     });
     await p.setRemoteDescription({ type: "offer", sdp: m.sdp });
     const reponse = await p.createAnswer();
-    const sdp = reponse.sdp.replace(/useinbandfec=1/g, "useinbandfec=1;stereo=1;maxaveragebitrate=192000"); // son du jeu, pas une voix
+    const sdp = reponse.sdp.replace(/useinbandfec=1/g, "useinbandfec=1;stereo=1;maxaveragebitrate=192000") // son du jeu, pas une voix
+      .replace(/(level-asymmetry-allowed=1[^\r\n]*)/g, "$1;x-google-start-bitrate=8000;x-google-min-bitrate=2500"); // net dès le départ (Chrome partait de 300 kbit/s)
     await p.setLocalDescription({ type: "answer", sdp });
     await adressesPretes(p);
     if (p === pc) await boite.envoyer({ type: "reponse", sdp: p.localDescription.sdp });
