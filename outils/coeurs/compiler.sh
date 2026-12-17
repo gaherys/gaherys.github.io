@@ -26,7 +26,8 @@ construire() { # nom, dossier, licence, mémoire, options de liaison ; utilise F
     fi
   done
   wait
-  emcc -std=gnu11 -O3 -w "-D${nom^^}" -I"$OUTILS/gpgx-src/libretro/libretro-common/include" -c "$ICI/web.c" -o obj-salle/web.o
+  local pont=(); [ "$nom" = megadrive ] && pont=("${OPTIONS[@]}") # le pont y lit l'adresse de la cartouche
+  emcc -std=gnu11 -O3 -w "-D${nom^^}" -I"$OUTILS/pcsx_rearmed/deps/libretro-common/include" "${pont[@]}" -c "$ICI/web.c" -o obj-salle/web.o
   # mémoire fixe : elle doit être la même, octet pour octet, sur les deux PC
   em++ -O3 "${objets[@]}" obj-salle/web.o \
     -s MODULARIZE=1 -s EXPORT_ES6=1 -s ENVIRONMENT=web,node \

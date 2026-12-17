@@ -2,13 +2,13 @@
 // Sert aussi sans image (jeux/deux) : `flux` et `video` valent alors null et le canal « manette » marche dans les deux sens.
 // Le relais MQTT ne sert qu'à se trouver. Il est public : tout y passe chiffré avec la clé du lien d'invitation,
 // donc seul celui qui a le lien peut voir l'écran de l'hôte (et les adresses IP échangées restent cachées).
-import { rejoindre } from "../../commun/salle.js?v=10";
+import { rejoindre } from "../../commun/salle.js?v=11";
 
 const STUN = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 // shortcut: pas de relais vidéo (TURN) ; s'il arrive que deux box refusent la liaison directe, en ajouter un ici
 
-const enTexte = (octets) => btoa(String.fromCharCode(...octets)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const enOctets = (texte) => Uint8Array.from(atob(texte.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+export const enTexte = (octets) => btoa(String.fromCharCode(...octets)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const enOctets = (texte) => Uint8Array.from(atob(texte.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 export const nouvelleCle = () => enTexte(crypto.getRandomValues(new Uint8Array(16)));
 export const cleValide = (c) => /^[\w-]{22}$/.test(c);
 
@@ -35,14 +35,15 @@ export async function coffre(cle) {
 }
 
 // Boîte aux lettres chiffrée du salon : envoyer(objet), et `recevoir(objet, id)` pour chaque message valable.
-async function courrier(cle, recevoir) {
+async function courrier(cle, recevoir, salon) {
   const c = await coffre(cle);
   const empreinte = new Uint8Array(await crypto.subtle.digest("SHA-256", enOctets(cle)));
   const reseau = rejoindre("distance-" + enTexte(empreinte.slice(0, 9)), async (m) => {
     const objet = await c.ouvrir(m);
-    if (objet) recevoir(objet, m.id);
-  });
-  return { id: reseau.id, connecte: reseau.connecte, envoyer: async (o) => reseau.envoyer({ ...(await c.fermer(o)), pseudo: "" }, true) };
+    if (objet && !ferme) recevoir(objet, m.id);
+  }, salon);
+  let ferme = false;
+  return { id: reseau.id, connecte: reseau.connecte, fermer() { ferme = true; reseau.quitter(); }, envoyer: async (o) => reseau.envoyer({ ...(await c.fermer(o)), pseudo: "" }, true) };
 }
 
 // Attend que toutes les adresses soient trouvées : un seul message au lieu de dix (le relais limite le débit)
@@ -53,7 +54,8 @@ const adressesPretes = (pc) => new Promise((ok) => {
 });
 
 // --- L'hôte. `flux()` renvoie { video, son } (pistes ou null) ; actions : etat(texte, nom), pret(), manette(buffer), message(objet), octets(buffer) ---
-export async function heberger(cle, nom, flux, actions) {
+// `salon` : seulement si les deux joueurs ne sont pas dans le même (adversaires du lobby de jeux/deux)
+export async function heberger(cle, nom, flux, actions, salon) {
   let pc = null;
   let invite = null;
   let texte = null;
@@ -69,7 +71,9 @@ export async function heberger(cle, nom, flux, actions) {
     } else if (m.type === "reponse" && id === invite && pc?.signalingState === "have-local-offer") {
       await pc.setRemoteDescription({ type: "answer", sdp: m.sdp });
     }
-  });
+  }, salon);
+  const fermer = () => { const p = pc; pc = null; boite.fermer(); p?.close(); };
+  addEventListener("pagehide", fermer);
 
   async function appeler(nomInvite) {
     pc?.close();
@@ -113,6 +117,7 @@ export async function heberger(cle, nom, flux, actions) {
   return {
     connecte: boite.connecte,
     pc: () => pc,
+    fermer() { removeEventListener("pagehide", fermer); fermer(); },
     envoyer: (o) => { if (texte?.readyState === "open") texte.send(JSON.stringify(o)); },
     envoyerOctets: (b) => { if (texte?.readyState === "open") texte.send(b); },
     envoyerManette: (b) => { if (manette?.readyState === "open") manette.send(b); },
@@ -122,7 +127,7 @@ export async function heberger(cle, nom, flux, actions) {
 }
 
 // --- L'invité ---
-export async function rejoindreHote(cle, nom, video, actions) {
+export async function rejoindreHote(cle, nom, video, actions, salon) {
   let pc = null;
   let texte = null;
   let manette = null;
@@ -157,13 +162,15 @@ export async function rejoindreHote(cle, nom, video, actions) {
     await p.setLocalDescription({ type: "answer", sdp });
     await adressesPretes(p);
     if (p === pc) await boite.envoyer({ type: "reponse", sdp: p.localDescription.sdp });
-  });
+  }, salon);
   const sonner = () => { if (!pc || ["failed", "closed", "disconnected"].includes(pc.connectionState) || texte?.readyState === "closed") boite.envoyer({ type: "coucou", nom }); };
   const reveil = setInterval(sonner, 2000);
-  addEventListener("pagehide", () => { clearInterval(reveil); pc?.close(); });
+  const fermer = () => { const p = pc; pc = null; clearInterval(reveil); boite.fermer(); p?.close(); };
+  addEventListener("pagehide", fermer);
   return {
     connecte: boite.connecte,
     pc: () => pc,
+    fermer() { removeEventListener("pagehide", fermer); fermer(); },
     envoyer: (o) => { if (texte?.readyState === "open") texte.send(JSON.stringify(o)); },
     envoyerManette: (b) => { if (manette?.readyState === "open" && manette.bufferedAmount < 2000) manette.send(b); },
   };

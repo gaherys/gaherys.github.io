@@ -22,6 +22,14 @@
   #ecran canvas { width: 100%; aspect-ratio: var(--p); image-rendering: pixelated; }
   #ecran:fullscreen canvas { width: min(100vw, 100vh * var(--p)); }
   #attente { position: absolute; inset: auto 12px 12px; text-align: center; background: rgb(0 0 0 / 0.8); padding: 10px; border-radius: 4px; }
+  #defi { position: absolute; inset: 12px 12px auto; z-index: 1; background: var(--panneau); border: 3px solid var(--or); border-radius: 4px; padding: 12px; display: grid; gap: 10px; justify-items: center; text-align: center; }
+  #defi p { margin: 0; }
+  #joueurs { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 8px; }
+  #joueurs li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; background: var(--fond); border-radius: 4px; padding: 8px 12px; }
+  #joueurs li.impossible { opacity: 0.65; }
+  #joueurs div { min-width: 0; overflow-wrap: anywhere; }
+  #joueurs small { display: block; color: var(--doux); font-size: 13px; }
+  select { font: inherit; color: var(--texte); background: var(--fond); border: 2px solid var(--bord); border-radius: 4px; padding: 8px 10px; width: 100%; }
   #lien { font-size: 13px; }
   #volume { width: 100%; accent-color: var(--or); }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
@@ -53,6 +61,13 @@
       <div id="ecran" hidden>
         <canvas id="toile" aria-label="Écran du jeu"></canvas>
         <p id="attente" hidden></p>
+        <div id="defi" role="alert" hidden>
+          <p id="defi-texte"></p>
+          <div class="ligne">
+            <button id="accepter" type="button">Accepter</button>
+            <button class="secondaire" id="refuser" type="button">Refuser</button>
+          </div>
+        </div>
       </div>
       <p id="erreur" role="alert"></p>
       <p id="info" aria-live="polite"></p>
@@ -69,6 +84,26 @@
         <button id="choisir" type="button">Choisir un fichier</button>
         <input type="file" id="fichier" accept=".nes,.sfc,.smc,.md,.gen,.smd,.bin,.sms,.gg,.zip,.cue" multiple hidden>
         <div class="ligne" id="jeux-gardes"></div>
+      </section>
+
+      <section id="lobby" class="panneau bloc" hidden>
+        <h2>Trouver un adversaire</h2>
+        <p class="doux">Lance ton jeu, choisis un mode et entre dans le lobby : tu peux défier tous ceux qui ont exactement le même jeu et cherchent le même mode. En attendant, entraîne-toi.</p>
+        <div class="ligne">
+          <label>Ton pseudo <input type="text" id="pseudo" maxlength="16"></label>
+          <label>Mode de jeu <select id="mode"></select></label>
+        </div>
+        <button id="entrer" type="button" disabled>Entrer dans le lobby</button>
+        <p class="doux" id="lobby-info" aria-live="polite"></p>
+        <button class="secondaire" id="annuler" type="button" hidden>Annuler le défi</button>
+        <ul id="joueurs"></ul>
+        <h3>Départ de match</h3>
+        <p class="doux">Mets le jeu sur le bon écran (le choix des personnages à deux, par exemple) et garde-le : vos matchs et vos revanches commenceront là. Un par jeu et par mode.</p>
+        <div class="ligne">
+          <button class="secondaire" id="garder-depart" type="button" disabled>Partir de cet écran</button>
+          <button class="secondaire" id="oublier-depart" type="button" hidden>Effacer le départ</button>
+        </div>
+        <p class="doux">Dans le lobby, ton pseudo et le nom de ton jeu sont visibles par tous. Pendant un match, la liaison est directe : ton adversaire peut connaître ton adresse IP.</p>
       </section>
 
       <section id="inviter" class="panneau bloc" hidden>
@@ -92,7 +127,17 @@
           <dt>État</dt><dd id="etat">en attente</dd>
           <dt>Aller-retour</dt><dd id="ping">?</dd>
           <dt>Retard des touches</dt><dd id="retard">?</dd>
+          <dt>Rollback</dt><dd id="rollback">?</dd>
         </dl>
+      </section>
+      <section class="panneau bloc" id="bloc-match" hidden>
+        <h2>Le match</h2>
+        <p id="contre"></p>
+        <div class="ligne">
+          <button id="revanche" type="button">Revanche</button>
+          <button class="secondaire" id="quitter" type="button">Quitter</button>
+        </div>
+        <p class="doux">La revanche démarre quand vous la demandez tous les deux. Elle repart du départ de match, ou du début du jeu s'il n'y en a pas.</p>
       </section>
       <section class="panneau bloc" id="bloc-partie" hidden>
         <h2>La partie</h2>
@@ -112,7 +157,7 @@
         <h2>Les commandes</h2>
         <dl id="commandes"></dl>
         <p class="doux">Manette Xbox (ou pareille), ou clavier : la touche entre parenthèses.</p>
-        <p class="doux">Version 2</p>
+        <p class="doux">Version 3</p>
       </section>
     </div>
   </div>
@@ -120,14 +165,15 @@
 
 <script src="../../vendor/mqtt.min.js"></script>
 <script type="module">
-  import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "../distance/liaison.js?v=5";
-  import { ouvrir } from "./moteur.js?v=2";
-  import { nouvelEchange } from "./ensemble.js?v=1";
+  import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "../distance/liaison.js?v=7";
+  import { ouvrir } from "./moteur.js?v=3";
+  import { nouvelEchange } from "./ensemble.js?v=2";
   import { CONSOLES, consoleDe, toucheConnue, lire } from "./touches.js?v=2";
   import { lireJeu } from "./fichier.js?v=2";
-  import { salon, pseudo } from "../../commun/salle.js?v=10";
+  import { ouvrirLobby, MODES } from "./lobby.js?v=1";
+  import { salon, pseudo, changerPseudo, rejoindre } from "../../commun/salle.js?v=11";
 
-  const VERSION = 1; // des émulateurs de vendor/ : à augmenter quand on les recompile
+  const VERSION = 2; // à augmenter quand on recompile les émulateurs de vendor/ ou qu'on change ensemble.js ou moteur.js : deux versions ne jouent pas ensemble
   const $ = (id) => document.getElementById(id);
   const dire = (id, texte) => { if ($(id).textContent !== texte) $(id).textContent = texte; };
   const memoire = {
@@ -135,7 +181,8 @@
     ecrire(cle, v) { try { localStorage.setItem(cle, v); } catch {} },
   };
   const cleDuLien = location.hash.slice(1);
-  const estInvite = cleValide(cleDuLien);
+  const parLien = cleValide(cleDuLien); // venu par le lien d'un pote
+  let estInvite = parLien; // joueur 2 : l'autre PC a la partie de référence
   const PAQUET = 60000; // octets par message, en dessous de la limite des navigateurs
 
   const IDEES = {
@@ -182,7 +229,7 @@
   // --- Manettes et clavier ---
   const appuyees = new Set();
   addEventListener("keydown", (e) => {
-    if (!moteur || e.ctrlKey || e.metaKey || e.altKey || !toucheConnue(e.code) || e.target.matches?.("input[type=text], input[type=range]")) return;
+    if (!moteur || e.ctrlKey || e.metaKey || e.altKey || !toucheConnue(e.code) || e.target.matches?.("input[type=text], input[type=range], select")) return;
     appuyees.add(e.code);
     e.preventDefault();
   });
@@ -231,12 +278,15 @@
     $("idees").hidden = true;
     dire("info", "");
     document.activeElement?.blur();
-    if (estInvite) {
+    if (parLien) {
       $("choix").hidden = true;
       attendre("On se met au même endroit que ton pote…");
       liaison.envoyer({ type: "charge", empreinte: moteur.empreinte });
     } else {
       $("bloc-partie").hidden = false;
+      montrerDepart();
+      lobby?.annoncer();
+      montrerLobby();
       $("reprendre").disabled = !(await dansBase("parties", "readonly", (s) => s.getKey(moteur.empreinte)).catch(() => undefined));
       annoncer();
     }
@@ -257,7 +307,7 @@
     } finally {
       dire("info", "");
     }
-    if (estInvite && lu.code !== demande?.code) {
+    if (parLien && lu.code !== demande?.code) {
       $("erreur").textContent = `Ce n'est pas exactement le même jeu que « ${demande?.nom} ». Il faut la même version (Europe, USA…) : compare avec ton pote.`;
       return;
     }
@@ -314,18 +364,15 @@
     while (t - horloge >= 1000 / moteur.ips && faites < 4) {
       const [pad1, pad2] = manettes();
       const miennes = lire(pad1, appuyees, boutons);
-      let deux = [miennes, relie ? 0 : lire(pad2, [], boutons)]; // tout seul : une deuxième manette sur ce PC fait le joueur 2
       if (relie) {
-        deux = echange.avancer(miennes);
-        if (!deux) break;
-        if (estInvite) deux.reverse();
-      }
-      moteur.avancer(deux);
+        const suite = echange.avancer(miennes, moteur.recul());
+        if (!suite) break;
+        moteur.jouer(suite, estInvite, noter);
+        controler();
+      } else moteur.avancer([miennes, lire(pad2, [], boutons)]); // tout seul : une deuxième manette sur ce PC fait le joueur 2
       jouerSon();
       horloge += 1000 / moteur.ips * (relie ? echange.rythme() : 1);
       faites++;
-      const { image } = echange.etat();
-      if (relie && image % 120 === 0) controler(image, moteur.somme());
     }
     if (faites) {
       dessiner();
@@ -335,14 +382,20 @@
   }
   // un minuteur à part : celui de la page est ralenti quand l'onglet est caché, et ça bloquerait aussi l'autre joueur
   const minuteur = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 4)"], { type: "text/javascript" })));
-  minuteur.onmessage = battre;
+  minuteur.onmessage = () => { battre(); lobby?.battre(); };
 
   // --- Rester identiques : toutes les 2 secondes, les deux PC comparent leur image ---
+  const aVerifier = new Map(); // image → résumé ; une image recalculée écrase son premier résumé
   const sommes = new Map();
   let reparations = 0;
-  function controler(image, somme) {
-    if (estInvite) return liaison.envoyer({ type: "somme", manche, image, somme });
-    comparer(image, somme);
+  const noter = (image) => { if (image % 120 === 0) aVerifier.set(image, moteur.somme()); };
+  function controler() {
+    for (const [image, somme] of aVerifier) {
+      if (image >= echange.etat().sure) continue; // encore un pari
+      aVerifier.delete(image);
+      if (estInvite) liaison.envoyer({ type: "somme", manche, image, somme });
+      else comparer(image, somme);
+    }
   }
   function comparer(image, somme) {
     if (!sommes.has(image)) return sommes.set(image, somme);
@@ -354,22 +407,30 @@
   }
 
   // --- Chez l'hôte : envoyer l'état complet du jeu, puis repartir ensemble ---
-  async function synchroniser() {
+  async function synchroniser(depart) { // depart : un état à remettre d'abord
     const m = moteur;
     if (!m || fige) return;
     fige = true;
     relie = false;
+    if (depart) await m.restaurer(depart);
     const etat = await m.sauver();
     const ping = (await chiffres(liaison.pc()).catch(() => null))?.ping ?? 60;
     fige = false;
     if (m !== moteur || !inviteEnJeu) return;
     manche = manche + 1 & 255;
-    sommes.clear();
+    repartir();
     liaison.envoyer({ type: "etat", manche, taille: etat.length, ping });
     for (let i = 0; i < etat.length; i += PAQUET) liaison.envoyerOctets(etat.slice(i, i + PAQUET));
-    echange.commencer(manche, ping, true);
+    echange.commencer(manche, ping, true, m.recul());
     derniereImage = performance.now();
     relie = true;
+    dire("info", "");
+  }
+  function repartir() { // une nouvelle manche commence, des deux côtés
+    sommes.clear();
+    aVerifier.clear();
+    if (match) match.revanche = { moi: false, lui: false };
+    montrerMatch();
   }
   let inviteEnJeu = false; // l'invité a chargé le même jeu
   const annoncer = () => { inviteEnJeu = false; if (jeu && moteur) liaison?.envoyer({ type: "jeu", nom: jeu.nom, code: jeu.code }); };
@@ -382,15 +443,22 @@
   function changerEtat(e, nom) {
     dire("etat", ETATS[e]?.(nom) ?? e);
     $("erreur").textContent = e === "failed" ? "Vos deux box refusent la liaison directe. Essayez avec un autre réseau (partage de connexion du téléphone, par exemple)." : "";
+    if (match && e === "connected") match.connecte = true;
     if (e !== "closed" && e !== "failed") return;
+    if (match) return finirMatch(e === "closed" ? `${match.nom} est parti.` : `La liaison avec ${match.nom} ne passe pas : certaines box refusent les liaisons directes.`);
     inviteEnJeu = false;
+    lobby?.annoncer();
     relie = false;
     if (estInvite && moteur) { fige = true; attendre("Ton pote n'est plus là. La partie reprendra toute seule s'il revient."); }
   }
+  let rejoueesAvant = 0;
   setInterval(async () => {
+    if (match && !match.connecte && performance.now() - match.debut > 30000) finirMatch(`${match.nom} ne répond pas.`);
     if (liaison) dire("statut", liaison.connecte() ? `Salon « ${salon()} »` : "Connexion au salon…");
-    const { retard } = echange.etat();
+    const { retard, recul, rejouees } = echange.etat();
     dire("retard", relie ? `${Math.round(retard * 1000 / moteur.ips)} ms` : "?");
+    dire("rollback", !relie ? "?" : recul ? `actif (${Math.max(0, rejouees - rejoueesAvant)} images corrigées/s)` : "non : jeu trop lourd pour ce PC");
+    rejoueesAvant = rejouees ?? 0;
     const pc = liaison?.pc();
     if (pc?.connectionState !== "connected") return;
     const c = await chiffres(pc);
@@ -398,13 +466,43 @@
   }, 1000);
 
   // --- Chez l'hôte ---
+  let ouverture = 0;
+  async function relier(creer) { // remplace la liaison en cours
+    const n = ++ouverture;
+    liaison?.fermer();
+    liaison = null;
+    inviteEnJeu = false;
+    const l = await creer();
+    if (n === ouverture) liaison = l;
+    else l.fermer(); // on a changé d'avis entre-temps
+  }
+  const recevoirInvite = (cle, dans) => relier(() => heberger(cle, pseudo(), null, {
+    etat: changerEtat,
+    pret: annoncer,
+    manette: (b) => echange.recevoir(b),
+    async message(m) {
+      if (m.type === "charge" && moteur) {
+        if (m.empreinte !== moteur.empreinte) return liaison.envoyer({ type: "different" });
+        inviteEnJeu = true;
+        lobby?.annoncer();
+        const premier = match && !match.commence;
+        if (match) match.commence = true;
+        synchroniser(premier ? await lireDepart() : null);
+      } else if (m.type === "somme" && m.manche === manche && relie) comparer(m.image, m.somme);
+      else if (m.type === "revanche") demanderRevanche("lui");
+    },
+  }, dans));
+  let clePrivee = null;
+  function attendrePote() {
+    dire("etat", "en attente de ton pote");
+    return recevoirInvite(clePrivee);
+  }
   async function etreHote() {
-    for (const id of ["choix", "inviter", "idees"]) $(id).hidden = false;
-    let cle = null;
-    try { cle = sessionStorage.getItem("deux-cle"); } catch {} // le lien reste le même si l'hôte recharge la page
-    if (!cleValide(cle ?? "")) cle = nouvelleCle();
-    try { sessionStorage.setItem("deux-cle", cle); } catch {}
-    $("lien").value = `${location.origin}${location.pathname}?salon=${salon()}#${cle}`;
+    for (const id of ["choix", "lobby", "inviter", "idees"]) $(id).hidden = false;
+    try { clePrivee = sessionStorage.getItem("deux-cle"); } catch {} // le lien reste le même si l'hôte recharge la page
+    if (!cleValide(clePrivee ?? "")) clePrivee = nouvelleCle();
+    try { sessionStorage.setItem("deux-cle", clePrivee); } catch {}
+    $("lien").value = `${location.origin}${location.pathname}?salon=${salon()}#${clePrivee}`;
     $("lien").addEventListener("focus", () => $("lien").select());
     $("copier").addEventListener("click", async () => {
       await navigator.clipboard.writeText($("lien").value).then(() => { $("copier").textContent = "Copié ✓"; }, () => $("lien").focus());
@@ -432,69 +530,218 @@
       if (inviteEnJeu) synchroniser();
     });
     montrerJeuxGardes();
-    dire("etat", "en attente de ton pote");
-    liaison = await heberger(cle, pseudo(), null, {
-      etat: changerEtat,
-      pret: annoncer,
-      manette: (b) => echange.recevoir(b),
-      message(m) {
-        if (m.type === "charge" && moteur) {
-          if (m.empreinte !== moteur.empreinte) return liaison.envoyer({ type: "different" });
-          inviteEnJeu = true;
-          synchroniser();
-        } else if (m.type === "somme" && m.manche === manche && relie) comparer(m.image, m.somme);
-      },
+    attendrePote();
+    entrerAuLobby();
+  }
+
+  // --- Le lobby : trouver un adversaire ---
+  const LOBBY = "_lobby"; // un nom que les salons privés ne peuvent pas avoir
+  const titre = document.title;
+  let lobby = null;
+  let inscrit = false; // visible dans le lobby
+  let aDepart = false; // un départ de match est réglé pour ce jeu et ce mode
+  let match = null; // contre un joueur du lobby : { nom, debut, connecte, commence, revanche }
+  const mode = () => $("mode").value;
+  const cleDepart = () => `depart:${moteur.empreinte}:${mode()}`;
+  const lireDepart = () => dansBase("parties", "readonly", (s) => s.get(cleDepart())).catch(() => undefined);
+  async function montrerDepart() {
+    const m = moteur;
+    const etat = m && await lireDepart();
+    if (m !== moteur) return;
+    if (aDepart !== !!etat) lobby?.annoncer();
+    aDepart = !!etat;
+    $("garder-depart").disabled = !moteur;
+    dire("garder-depart", aDepart ? "Réglé ✓ Changer pour cet écran" : "Partir de cet écran");
+    $("oublier-depart").hidden = !aDepart;
+  }
+
+  async function entrerAuLobby() {
+    $("mode").append(...Object.entries(MODES).map(([k, nom]) => new Option(nom, k)));
+    const garde = memoire.lire("deux-mode");
+    if (Object.hasOwn(MODES, garde ?? "")) $("mode").value = garde;
+    $("mode").addEventListener("change", () => { memoire.ecrire("deux-mode", mode()); $("mode").blur(); montrerDepart(); lobby?.annoncer(); montrerLobby(); });
+    $("pseudo").value = pseudo();
+    $("pseudo").addEventListener("change", () => { $("pseudo").value = changerPseudo($("pseudo").value); lobby?.annoncer(); });
+    $("entrer").addEventListener("click", () => { $("entrer").blur(); inscrit = !inscrit; dire("info", ""); lobby.annoncer(); montrerLobby(); });
+    $("annuler").addEventListener("click", () => lobby.annuler());
+    $("accepter").addEventListener("click", () => lobby.accepter());
+    $("refuser").addEventListener("click", () => lobby.refuser());
+    $("garder-depart").addEventListener("click", async () => {
+      $("garder-depart").blur();
+      const cle = cleDepart();
+      await moteur.sauver().then((etat) => dansBase("parties", "readwrite", (s) => s.put(etat, cle)))
+        .catch(() => { $("erreur").textContent = "Ce navigateur refuse d'enregistrer le départ."; });
+      montrerDepart();
     });
+    $("oublier-depart").addEventListener("click", async () => { await dansBase("parties", "readwrite", (s) => s.delete(cleDepart())).catch(() => {}); montrerDepart(); });
+    $("revanche").addEventListener("click", () => { $("revanche").blur(); liaison.envoyer({ type: "revanche" }); demanderRevanche("moi"); });
+    $("quitter").addEventListener("click", () => finirMatch("Match terminé."));
+    lobby = await ouvrirLobby((recevoir) => rejoindre("deux", recevoir, LOBBY, { type: "parti" }), {
+      fiche: () => (inscrit && jeu && moteur ? { jeu: jeu.nom, code: jeu.code, mode: mode(), version: VERSION, libre: !match && !inviteEnJeu, depart: aDepart } : null),
+      change: montrerLobby,
+      info: (texte) => dire("info", texte),
+      match: commencerMatch,
+    });
+    montrerLobby();
+  }
+
+  let affiches = "";
+  function montrerLobby() {
+    if (!lobby) return;
+    $("entrer").disabled = !moteur;
+    dire("entrer", inscrit ? "Sortir du lobby" : "Entrer dans le lobby");
+    const joueurs = lobby.joueurs();
+    const envoye = lobby.envoye();
+    const recu = match ? null : lobby.recu();
+    const possibles = joueurs.filter((j) => !j.obstacle).length;
+    dire("lobby-info", match ? "" : envoye ? `Défi envoyé à ${envoye.nom}, on attend sa réponse…`
+      : !joueurs.length ? (inscrit ? "Tu es dans le lobby. Personne d'autre pour l'instant : laisse la page ouverte, un défi sonnera." : "Personne dans le lobby pour l'instant.")
+      : !inscrit ? `${joueurs.length} joueur${joueurs.length > 1 ? "s" : ""} dans le lobby.`
+      : possibles ? "Choisis ton adversaire :" : "Personne avec le même jeu et le même mode pour l'instant : laisse la page ouverte, un défi sonnera.");
+    $("annuler").hidden = !envoye;
+    if (recu && $("defi").hidden) sonner();
+    $("defi").hidden = !recu;
+    document.title = recu ? `⚔ ${recu.nom} te défie !` : titre;
+    if (recu) dire("defi-texte", `${recu.nom} te défie à « ${jeu.nom} » (${MODES[mode()]}) !`);
+    // on ne refait la liste que si elle change, sinon un clic pourrait tomber à côté
+    const bloque = !!envoye || !!recu || !!match || inviteEnJeu;
+    const resume = JSON.stringify([bloque, joueurs.map((j) => [j.id, j.pseudo, j.jeu, j.mode, j.obstacle])]);
+    if (resume === affiches) return;
+    affiches = resume;
+    $("joueurs").replaceChildren(...joueurs.map((j) => {
+      const li = document.createElement("li");
+      const qui = Object.assign(document.createElement("div"), { textContent: j.pseudo });
+      qui.append(Object.assign(document.createElement("small"), { textContent: `${j.jeu} — ${MODES[j.mode]}` }));
+      li.append(qui);
+      if (j.obstacle) {
+        li.className = "impossible";
+        if (inscrit) li.append(Object.assign(document.createElement("small"), { textContent: j.obstacle }));
+      } else {
+        const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Défier", disabled: bloque });
+        b.setAttribute("aria-label", `Défier ${j.pseudo}`);
+        b.addEventListener("click", () => { dire("info", ""); lobby.defier(j.id); });
+        li.append(b);
+      }
+      return li;
+    }));
+  }
+  function sonner() { // deux notes, au volume du jeu
+    if (!son) return;
+    const o = son.createOscillator();
+    const t = son.currentTime;
+    o.frequency.setValueAtTime(660, t);
+    o.frequency.setValueAtTime(990, t + 0.15);
+    o.connect(volume);
+    o.start(t);
+    o.stop(t + 0.4);
+  }
+
+  // --- Un match contre un joueur du lobby ---
+  function commencerMatch({ nom, cle, hote }) {
+    match = { nom, debut: performance.now(), connecte: false, commence: false, revanche: { moi: false, lui: false } };
+    estInvite = !hote;
+    for (const id of ["choix", "inviter", "bloc-partie"]) $(id).hidden = true;
+    dire("info", `Connexion avec ${nom}…`);
+    lobby.annoncer();
+    montrerLobby();
+    montrerMatch();
+    $("ecran").scrollIntoView({ block: "nearest" });
+    if (hote) recevoirInvite(cle, LOBBY);
+    else rejoindreAvec(cle, LOBBY);
+  }
+  function montrerMatch() {
+    $("bloc-match").hidden = !match;
+    if (!match) return;
+    const { moi, lui } = match.revanche;
+    dire("contre", `Contre ${match.nom}. Tu es le joueur ${estInvite ? 2 : 1}.`);
+    dire("revanche", moi ? `En attente de ${match.nom}…` : lui ? `Revanche (${match.nom} est d'accord)` : "Revanche");
+    $("revanche").disabled = moi || !match.commence;
+  }
+  async function demanderRevanche(qui) {
+    if (!match?.commence) return;
+    match.revanche[qui] = true;
+    montrerMatch();
+    if (estInvite || !match.revanche.moi || !match.revanche.lui) return;
+    const depart = await lireDepart();
+    if (!match || fige) return;
+    if (!depart) moteur.recommencer();
+    synchroniser(depart);
+  }
+  function finirMatch(texte) {
+    if (!match) return;
+    match = null;
+    estInvite = fige = relie = false;
+    for (const id of ["choix", "inviter", "bloc-partie"]) $(id).hidden = false;
+    attendre("");
+    $("erreur").textContent = "";
+    attendrePote();
+    dire("info", `${texte} ${inscrit ? "Tu es de retour dans le lobby." : ""}`);
+    lobby.annoncer();
+    montrerLobby();
+    montrerMatch();
   }
 
   // --- Chez l'invité ---
   let demande = null; // le jeu que l'hôte a lancé : { nom, code }
   function etreInvite() {
     $("invite").hidden = false;
-    $("rejoindre").addEventListener("click", async () => {
+    $("rejoindre").addEventListener("click", () => {
       $("invite").hidden = true;
       dire("etat", "on cherche ton pote (il doit avoir sa page ouverte)");
       dire("info", "On cherche ton pote…");
-      let recu = [];
-      let attendu = null; // { manche, taille, ping }
-      liaison = await rejoindreHote(cleDuLien, pseudo(), null, {
+      rejoindreAvec(cleDuLien);
+    });
+  }
+  function rejoindreAvec(cle, dans) {
+    let recu = [];
+    let attendu = null; // { manche, taille, ping }
+    return relier(() => {
+      const numeroLiaison = ouverture;
+      return rejoindreHote(cle, pseudo(), null, {
         etat(e, nom) {
           changerEtat(e, nom);
-          if (e === "connected" && !demande) dire("info", `${nom} n'a pas encore lancé de jeu.`);
+          if (e === "connected" && !demande && !match) dire("info", `${nom} n'a pas encore lancé de jeu.`);
         },
         manette: (b) => echange.recevoir(b),
         message(m) {
           if (m.type === "jeu") suivre({ nom: String(m.nom).slice(0, 80), code: String(m.code) });
           else if (m.type === "different") $("erreur").textContent = "Vos deux pages n'ont pas la même version. Rechargez la page tous les deux.";
           else if (m.type === "etat") { attendu = m; recu = []; relie = false; fige = true; }
+          else if (m.type === "revanche") demanderRevanche("lui");
         },
         async octets(b) {
           if (!attendu) return;
           recu.push(b);
-          if (recu.reduce((s, x) => s + x.byteLength, 0) < attendu.taille) return;
+          const total = recu.reduce((s, x) => s + x.byteLength, 0);
+          if (total > 2e7) return finirMatch("Les données reçues sont anormales.");
+          if (total < attendu.taille) return;
           const { manche: numero, ping } = attendu;
           const m = moteur;
           attendu = null;
           try {
             await m.restaurer(new Uint8Array(await new Blob(recu).arrayBuffer()));
           } catch (e) {
+            if (match) return finirMatch(`La partie est mal arrivée (${e.message}).`);
             $("erreur").textContent = `La partie de ton pote est mal arrivée (${e.message}). Recharge la page.`;
             return;
           }
-          if (m !== moteur) return;
+          if (m !== moteur || numeroLiaison !== ouverture) return;
           manche = numero;
-          echange.commencer(numero, Number(ping) || 60, false);
+          if (match) match.commence = true;
+          repartir();
+          echange.commencer(numero, Number(ping) || 60, false, m.recul());
           derniereImage = performance.now();
           relie = true;
           fige = false;
           dire("info", "");
         },
-      });
+      }, dans);
     });
   }
   async function suivre(nouveau) {
     demande = nouveau;
-    if (moteur && jeu.code === nouveau.code) return liaison.envoyer({ type: "charge", empreinte: moteur.empreinte }); // l'hôte est revenu
+    if (moteur && jeu.code === nouveau.code) return liaison.envoyer({ type: "charge", empreinte: moteur.empreinte }); // match du lobby, ou l'hôte est revenu
+    if (match) return finirMatch(`${match.nom} n'a pas le même jeu.`);
     moteur = null;
     relie = false;
     $("ecran").hidden = true;
@@ -507,10 +754,10 @@
   }
 
   montrerCommandes();
-  if (estInvite) etreInvite();
+  if (parLien) etreInvite();
   else etreHote();
   // pour tester depuis la console
-  window.deuxDebug = { prendre, lireJeu, appuyees, echange, moteur: () => moteur, liaison: () => liaison, etat: () => ({ relie, fige, manche, reparations, ...echange.etat() }) };
+  window.deuxDebug = { prendre, lireJeu, appuyees, echange, moteur: () => moteur, liaison: () => liaison, lobby: () => lobby, etat: () => ({ match, relie, fige, manche, reparations, ...echange.etat() }) };
 </script>
 <script type="module" src="decor.js?v=1"></script>
 </body>

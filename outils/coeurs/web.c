@@ -5,8 +5,13 @@
 #include <string.h>
 #include <time.h>
 #include <sys/time.h>
+#include <unistd.h>
 #include <emscripten.h>
+#include <emscripten/stack.h>
 #include "libretro.h"
+#ifdef MEGADRIVE
+#include "shared.h"
+#endif
 
 #define PIXELS_MAX (1024 * 512)
 #define SON_MAX 8192
@@ -147,6 +152,27 @@ EMSCRIPTEN_KEEPALIVE int demarrer(const char *ext, const void *jeu, int taille) 
 }
 EMSCRIPTEN_KEEPALIVE void image_suivante(void) { nb_son = 0; images++; retro_run(); }
 EMSCRIPTEN_KEEPALIVE void mettre_manette(int port, int b) { if (port >= 0 && port < PORTS) boutons[port] = b; } // bits libretro
+// Pour photographier la mémoire utile : où elle s'arrête, et les grosses zones inutiles (début et longueur).
+// On n'utilise pas les sauvegardes des cœurs : elles oublient des détails (minutage sur Mega Drive) et les deux PC divergeraient.
+EMSCRIPTEN_KEEPALIVE char *fin_memoire(void) { return sbrk(0); }
+EMSCRIPTEN_KEEPALIVE uintptr_t zone_inutile(int i, int longueur) {
+  switch (i) {
+    case 0: return longueur ? sizeof pixels : (uintptr_t)pixels;
+    case 1: return longueur ? emscripten_stack_get_base() - emscripten_stack_get_end() : emscripten_stack_get_end(); // vide entre deux images
+#ifdef MEGADRIVE
+    case 2: return longueur ? sizeof cart.rom : (uintptr_t)cart.rom; // 32 Mo réservés à la cartouche
+#endif
+    default: return 0;
+  }
+}
+// place réservée par le cœur pour sa copie du jeu : le reste de cette place ne sert pas non plus
+EMSCRIPTEN_KEEPALIVE int place_du_jeu(void) {
+#ifdef SNES
+  return 0xC00000; // MAX_ROM_SIZE, memmap.h
+#else
+  return 0;
+#endif
+}
 EMSCRIPTEN_KEEPALIVE uint32_t *adr_pixels(void) { return pixels; }
 EMSCRIPTEN_KEEPALIVE int largeur(void) { return vue_l; }
 EMSCRIPTEN_KEEPALIVE int hauteur(void) { return vue_h; }

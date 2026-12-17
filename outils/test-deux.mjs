@@ -36,12 +36,13 @@ for (let k = 0; k < essais.length; k += 2) {
   assert.equal(hote.somme(), invite.somme(), "l'invité doit voir la même image en arrivant");
 
   // une minute de jeu : 25 à 60 ms de trajet, 5 % de pertes, et une coupure d'une demi-seconde
+  for (const recul of coeur === "playstation" ? [0] : [0, 6]) {
   let t = 0;
   const courrier = [];
   const poster = (vers) => (b) => { if (hasard() > 0.05 && !(t > 20000 && t < 20500)) courrier.push({ t: t + 25 + hasard() * 35, vers, b }); };
   const e = [nouvelEchange(poster(1), () => t), nouvelEchange(poster(0), () => t)];
   const jeux = [hote, invite];
-  e.forEach((x, j) => x.commencer(1, 80, j === 0));
+  e.forEach((x, j) => x.commencer(1, 80, j === 0, recul));
   const horloge = [0, 130]; // l'invité démarre un peu après
   const images = [0, 0];
   const sommes = [new Map(), new Map()];
@@ -52,21 +53,24 @@ for (let k = 0; k < essais.length; k += 2) {
       e[j].entretenir();
       if (t - horloge[j] > 250) horloge[j] = t;
       while (t - horloge[j] >= 1000 / 60) {
-        const deux = e[j].avancer(touches(t, j));
-        if (!deux) { if (t > 2000) attentes++; break; }
-        jeux[j].avancer(j ? [deux[1], deux[0]] : deux);
-        if (++images[j] % 60 === 0) sommes[j].set(images[j], jeux[j].somme());
+        const suite = e[j].avancer(touches(t, j), recul);
+        if (!suite) { if (t > 2000) attentes++; break; }
+        jeux[j].jouer(suite, j === 1, (n) => { if (n % 60 === 0) sommes[j].set(n, jeux[j].somme()); });
+        images[j]++;
         horloge[j] += 1000 / 60 * e[j].rythme();
       }
     }
   }
-  const communes = [...sommes[0].keys()].filter((n) => sommes[1].has(n));
+  const communes = [...sommes[0].keys()].filter((n) => sommes[1].has(n) && n < Math.min(e[0].etat().sure, e[1].etat().sure));
   for (const n of communes) assert.equal(sommes[0].get(n), sommes[1].get(n), `image ${n} différente`);
   assert(new Set(communes.map((n) => sommes[0].get(n))).size > 10, "le jeu doit vraiment bouger");
   assert(images[0] > 3400, `trop lent : ${images[0]} images en une minute`);
+  console.log(`${coeur} ${recul ? "rollback" : "attente"} ok : ${communes.length} contrôles identiques, ${images[0]} images/min, attente ${(attentes * 4 / 2 / 580).toFixed(1)} %, retard ${e[0].etat().retard} images, ${(e[0].etat().rejouees / images[0]).toFixed(2)} image rejouée par image`);
+  await invite.restaurer(await hote.sauver()); // la manche suivante repart du même point
+  }
   const avant = hote.somme();
   hote.recommencer();
   hote.avancer([0, 0]);
   assert.notEqual(hote.somme(), avant);
-  console.log(`${coeur} ok : ${communes.length} contrôles identiques, ${images[0]} images/min, attente ${(attentes * 4 / 2 / 580).toFixed(1)} %, retard choisi ${e[0].etat().retard}/${e[1].etat().retard} images, état ${(etat.length / 1024).toFixed(0)} Ko en ${msEtat.toFixed(0)} ms`);
+  console.log(`${coeur} : état complet ${(etat.length / 1024).toFixed(0)} Ko en ${msEtat.toFixed(0)} ms`);
 }

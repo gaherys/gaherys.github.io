@@ -47,11 +47,12 @@ export function changerPseudo(p) {
 export const lienInvitation = () => new URL(`../?salon=${salonActuel}`, new URL("./", import.meta.url)).href;
 
 // Rejoint le salon pour un jeu donné. `recevoir(message)` est appelé pour chaque message
-// d'un AUTRE joueur (données non fiables : à valider avant usage).
-export function rejoindre(jeu, recevoir) {
+// d'un AUTRE joueur (données non fiables : à valider avant usage). `dans` : un autre salon que celui du joueur ;
+// `adieu` : message que le relais enverra à notre place si la page se ferme ou si la connexion tombe.
+export function rejoindre(jeu, recevoir, dans = salonActuel, adieu = null) {
   const moi = Math.random().toString(36).slice(2, 10);
-  const sujet = `salle-de-jeux/${salonActuel}/${jeu}`;
-  const client = mqtt.connect(RELAIS, { reconnectPeriod: 2000 });
+  const sujet = `salle-de-jeux/${dans}/${jeu}`;
+  const client = mqtt.connect(RELAIS, { reconnectPeriod: 2000, ...(adieu && { will: { topic: sujet, payload: JSON.stringify({ ...adieu, id: moi }), qos: 1 } }) });
   client.on("connect", () => client.subscribe(sujet, { qos: 1 }));
   client.on("message", (_, donnees) => {
     let m;
@@ -69,5 +70,6 @@ export function rejoindre(jeu, recevoir) {
       if (client.connected) client.publish(sujet, JSON.stringify({ pseudo: pseudoActuel, ...m, id: moi }), { qos: fiable ? 1 : 0 });
     },
     connecte: () => client.connected,
+    quitter: () => client.end(true),
   };
 }

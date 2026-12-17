@@ -142,11 +142,11 @@
 
 <script src="../../vendor/mqtt.min.js"></script>
 <script type="module">
-  import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "./liaison.js?v=6";
+  import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "./liaison.js?v=7";
   import { brancherPont } from "./pont.js?v=2";
   import { lire, encoder, decoder, NOMS, TOUCHES, STICK } from "./manette.js?v=1";
   import { lancerEssai, CARRE } from "./essai.js?v=1";
-  import { salon, pseudo } from "../../commun/salle.js?v=10";
+  import { salon, pseudo } from "../../commun/salle.js?v=11";
 
   const $ = (id) => document.getElementById(id);
   const dire = (id, texte) => { if ($(id).textContent !== texte) $(id).textContent = texte; };
