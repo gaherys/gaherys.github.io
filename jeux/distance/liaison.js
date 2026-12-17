@@ -1,4 +1,5 @@
 // Liaison directe entre deux navigateurs (WebRTC) : l'hôte envoie image et son, l'invité envoie sa manette.
+// Sert aussi sans image (jeux/deux) : `flux` et `video` valent alors null et le canal « manette » marche dans les deux sens.
 // Le relais MQTT ne sert qu'à se trouver. Il est public : tout y passe chiffré avec la clé du lien d'invitation,
 // donc seul celui qui a le lien peut voir l'écran de l'hôte (et les adresses IP échangées restent cachées).
 import { rejoindre } from "../../commun/salle.js?v=10";
@@ -51,11 +52,12 @@ const adressesPretes = (pc) => new Promise((ok) => {
   setTimeout(ok, 2500);
 });
 
-// --- L'hôte. `flux()` renvoie { video, son } (pistes ou null) ; actions : etat(texte, nom), pret(), manette(buffer), message(objet) ---
+// --- L'hôte. `flux()` renvoie { video, son } (pistes ou null) ; actions : etat(texte, nom), pret(), manette(buffer), message(objet), octets(buffer) ---
 export async function heberger(cle, nom, flux, actions) {
   let pc = null;
   let invite = null;
   let texte = null;
+  let manette = null;
   let appele = -Infinity;
   const boite = await courrier(cle, async (m, id) => {
     if (m.type === "coucou") {
@@ -73,19 +75,24 @@ export async function heberger(cle, nom, flux, actions) {
     pc?.close();
     const p = pc = new RTCPeerConnection({ iceServers: STUN });
     p.addEventListener("connectionstatechange", () => { if (p === pc) actions.etat(p.connectionState, nomInvite); });
-    const { video, son } = flux();
-    const tv = p.addTransceiver(video ?? "video", { direction: "sendonly" });
-    p.addTransceiver(son ?? "audio", { direction: "sendonly" });
-    const codecs = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
-    const h264 = (c) => c.mimeType === "video/H264";
-    tv.setCodecPreferences?.([...codecs.filter(h264), ...codecs.filter((c) => !h264(c))]); // souvent encodé par la carte graphique
+    let tv = null;
+    if (flux) {
+      const { video, son } = flux();
+      tv = p.addTransceiver(video ?? "video", { direction: "sendonly" });
+      p.addTransceiver(son ?? "audio", { direction: "sendonly" });
+      const codecs = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
+      const h264 = (c) => c.mimeType === "video/H264";
+      tv.setCodecPreferences?.([...codecs.filter(h264), ...codecs.filter((c) => !h264(c))]); // souvent encodé par la carte graphique
+    }
     texte = p.createDataChannel("texte");
     const t = texte;
+    t.binaryType = "arraybuffer";
     t.addEventListener("open", () => actions.pret());
-    const manette = p.createDataChannel("manette", { ordered: false, maxRetransmits: 0 }); // une position perdue est remplacée par la suivante
+    manette = p.createDataChannel("manette", { ordered: false, maxRetransmits: 0 }); // une position perdue est remplacée par la suivante
     manette.binaryType = "arraybuffer";
     manette.addEventListener("message", (e) => actions.manette(e.data));
     t.addEventListener("message", (e) => {
+      if (e.data instanceof ArrayBuffer) return actions.octets?.(e.data);
       const m = lireJson(e.data);
       if (m?.type === "ping") t.send(JSON.stringify({ type: "pong", t: m.t }));
       else if (m) actions.message(m);
@@ -94,8 +101,8 @@ export async function heberger(cle, nom, flux, actions) {
     await p.setLocalDescription(await p.createOffer());
     await adressesPretes(p);
     if (p !== pc) return;
-    const r = tv.sender.getParameters();
-    if (r.encodings?.[0]) {
+    const r = tv?.sender.getParameters();
+    if (r?.encodings?.[0]) {
       Object.assign(r.encodings[0], { maxBitrate: 15e6, maxFramerate: 60, priority: "high", networkPriority: "high" });
       r.degradationPreference = "maintain-framerate"; // mieux vaut une image moins nette qu'une image en retard
       await tv.sender.setParameters(r).catch(() => {});
@@ -107,6 +114,8 @@ export async function heberger(cle, nom, flux, actions) {
     connecte: boite.connecte,
     pc: () => pc,
     envoyer: (o) => { if (texte?.readyState === "open") texte.send(JSON.stringify(o)); },
+    envoyerOctets: (b) => { if (texte?.readyState === "open") texte.send(b); },
+    envoyerManette: (b) => { if (manette?.readyState === "open") manette.send(b); },
     // changer ce qui est partagé sans couper la liaison
     changerFlux: () => Promise.all((pc?.getTransceivers() ?? []).map((t, i) => t.sender.replaceTrack([flux().video, flux().son][i] ?? null))),
   };
@@ -124,9 +133,14 @@ export async function rejoindreHote(cle, nom, video, actions) {
     const nomHote = String(m.nom).slice(0, 16);
     p.addEventListener("connectionstatechange", () => { if (p === pc) actions.etat(p.connectionState, nomHote); });
     p.addEventListener("datachannel", ({ channel }) => {
-      if (channel.label === "manette") { manette = channel; return; }
+      channel.binaryType = "arraybuffer";
+      if (channel.label === "manette") {
+        manette = channel;
+        channel.addEventListener("message", (e) => actions.manette?.(e.data));
+        return;
+      }
       texte = channel;
-      channel.addEventListener("message", (e) => { const o = lireJson(e.data); if (o) actions.message(o); });
+      channel.addEventListener("message", (e) => { if (e.data instanceof ArrayBuffer) return actions.octets?.(e.data); const o = lireJson(e.data); if (o) actions.message(o); });
       channel.addEventListener("close", () => { if (p === pc) actions.etat("closed", nomHote); });
     });
     const recu = new MediaStream();
@@ -151,7 +165,7 @@ export async function rejoindreHote(cle, nom, video, actions) {
     connecte: boite.connecte,
     pc: () => pc,
     envoyer: (o) => { if (texte?.readyState === "open") texte.send(JSON.stringify(o)); },
-    envoyerManette: (b) => { if (manette?.readyState === "open" && manette.bufferedAmount < 200) manette.send(b); },
+    envoyerManette: (b) => { if (manette?.readyState === "open" && manette.bufferedAmount < 2000) manette.send(b); },
   };
 }
 
