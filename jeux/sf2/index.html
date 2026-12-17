@@ -25,7 +25,6 @@
   #defi p { margin: 0; }
   #joueurs { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 8px; }
   #joueurs li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; background: var(--fond); border-radius: 4px; padding: 8px 12px; }
-  #joueurs li.impossible { opacity: 0.65; }
   #joueurs div { min-width: 0; overflow-wrap: anywhere; }
   #joueurs small { color: var(--doux); font-size: 13px; }
   #lien { font-size: 13px; }
@@ -89,13 +88,13 @@
 
       <section id="lobby" class="panneau bloc" hidden>
         <h2>Trouver un adversaire</h2>
-        <p class="doux">Entre dans le lobby : tu peux défier tous ceux qui ont le même jeu. Le combat commence au choix des combattants. En attendant, entraîne-toi contre l'ordinateur.</p>
+        <p class="doux">Comme sur Slippi : clique sur « Chercher un adversaire », tu vois la liste de ceux qui cherchent aussi, avec le même jeu. Choisis ton adversaire, ou attends qu'on te défie. Le combat commence au choix des combattants. En attendant, entraîne-toi contre l'ordinateur.</p>
         <label>Ton pseudo <input type="text" id="pseudo" maxlength="16"></label>
-        <button id="entrer" type="button" disabled>Entrer dans le lobby</button>
+        <button id="entrer" type="button" disabled>Chercher un adversaire</button>
         <p class="doux" id="lobby-info" aria-live="polite"></p>
         <button class="secondaire" id="annuler" type="button" hidden>Annuler le défi</button>
         <ul id="joueurs"></ul>
-        <p class="doux">Dans le lobby, ton pseudo est visible par tous. Pendant un combat, la liaison est directe : ton adversaire peut connaître ton adresse IP.</p>
+        <p class="doux">Pendant la recherche, ton pseudo est visible par tous. Pendant un combat, la liaison est directe : ton adversaire peut connaître ton adresse IP.</p>
       </section>
 
       <section id="inviter" class="panneau bloc" hidden>
@@ -154,7 +153,7 @@
           </tbody>
         </table>
         <p class="doux">Manette Xbox ou pareille. Pour se protéger, on recule. Sur un seul PC, une deuxième manette fait le joueur 2.</p>
-        <p class="doux">Version 1</p>
+        <p class="doux">Version 2</p>
       </section>
     </div>
   </div>
@@ -530,15 +529,19 @@
   function montrerLobby() {
     if (!lobby) return;
     $("entrer").disabled = !moteur;
-    dire("entrer", inscrit ? "Sortir du lobby" : "Entrer dans le lobby");
-    const joueurs = lobby.joueurs();
+    dire("entrer", inscrit ? "Arrêter de chercher" : "Chercher un adversaire");
+    const tous = lobby.joueurs();
+    // seulement ceux qu'on peut défier : même jeu, même version, libres (les autres ne font que compter)
+    const joueurs = inscrit ? tous.filter((j) => !j.obstacle) : [];
+    const cherchent = tous.filter((j) => j.libre).length;
+    const autres = inscrit ? tous.length - joueurs.length : 0;
     const envoye = lobby.envoye();
     const recu = match ? null : lobby.recu();
-    const possibles = joueurs.filter((j) => !j.obstacle).length;
+    const enPlus = autres ? ` (${autres} autre${autres > 1 ? "s" : ""} en match ou avec une autre version du jeu)` : "";
     dire("lobby-info", match ? "" : envoye ? `Défi envoyé à ${envoye.nom}, on attend sa réponse…`
-      : !joueurs.length ? (inscrit ? "Tu es dans le lobby. Personne d'autre pour l'instant : laisse la page ouverte, un défi sonnera." : "Personne dans le lobby pour l'instant.")
-      : !inscrit ? `${joueurs.length} joueur${joueurs.length > 1 ? "s" : ""} dans le lobby.`
-      : possibles ? "Choisis ton adversaire :" : "Personne de libre pour l'instant : laisse la page ouverte, un défi sonnera.");
+      : !inscrit ? (cherchent ? `${cherchent} joueur${cherchent > 1 ? "s" : ""} en recherche en ce moment.` : "Personne en recherche pour l'instant.")
+      : joueurs.length ? `En recherche, choisis ton adversaire${enPlus} :`
+      : `Personne d'autre en recherche${enPlus}. Laisse la page ouverte : un défi sonnera.`);
     $("annuler").hidden = !envoye;
     if (recu && $("defi").hidden) sonner();
     $("defi").hidden = !recu;
@@ -552,15 +555,10 @@
     $("joueurs").replaceChildren(...joueurs.map((j) => {
       const li = document.createElement("li");
       li.append(Object.assign(document.createElement("div"), { textContent: j.pseudo }));
-      if (j.obstacle) {
-        li.className = "impossible";
-        if (inscrit) li.append(Object.assign(document.createElement("small"), { textContent: j.obstacle }));
-      } else {
-        const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Défier", disabled: bloque });
-        b.setAttribute("aria-label", `Défier ${j.pseudo}`);
-        b.addEventListener("click", () => { dire("info", ""); lobby.defier(j.id); });
-        li.append(b);
-      }
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Défier", disabled: bloque });
+      b.setAttribute("aria-label", `Défier ${j.pseudo}`);
+      b.addEventListener("click", () => { dire("info", ""); lobby.defier(j.id); });
+      li.append(b);
       return li;
     }));
   }
