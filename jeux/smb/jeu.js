@@ -118,7 +118,13 @@ export function cameraX(ram) {
   return ram[0x71a] * 256 + ram[0x71c];
 }
 
-// Ce que les autres joueurs ont besoin de savoir pour dessiner notre perso.
+// Le joueur a la main (pas en pause, ni en train de mourir, rapetisser, entrer dans un tuyau…)
+// et ne clignote pas après un coup : il peut toucher les autres et être touché.
+const solide = (ram) => ram[0x0e] === 8 && ram[0x79e] === 0 && ram[0x776] === 0;
+// Boule de feu i (0 ou 1) : [x dans le niveau, y, tuile, attributs], comme les sprites
+const boule = (ram, i) => [ram[0x74 + i] * 256 + ram[0x8d + i], ram[0xd5 + i] + 1, ram[0x201 + ram[0x6f1 + i]], ram[0x202 + ram[0x6f1 + i]]];
+
+// Ce que les autres joueurs ont besoin de savoir pour dessiner notre perso (et le heurter).
 export function lireEtat(ram) {
   if (ram[0x770] !== 1 || ram[0x772] !== 3) return { zone: null }; // menu, écran de niveau…
   const camX = cameraX(ram);
@@ -131,8 +137,80 @@ export function lireEtat(ram) {
   return {
     zone: `${ram[0x75f] + 1}-${ram[0x75c] + 1}-${ram[0x750]}`,
     feu: ram[0x756] === 2,
+    solide: solide(ram),
     spr,
+    boules: [0, 1].filter((i) => ram[0x24 + i] === 1).map((i) => boule(ram, i)), // 1 = lancée ; 0x80 et plus = explose
   };
+}
+
+// Rectangle couvert par des sprites 8×8 (en pixels du niveau), décalé de dx, dy ; null s'il n'y en a pas.
+// `spr` peut venir du réseau : chaque valeur est bornée.
+export function boite(spr, dx = 0, dy = 0) {
+  const s = Array.isArray(spr) ? spr.slice(0, 8).filter(Array.isArray) : [];
+  if (!s.length) return null;
+  const xs = s.map((v) => (v[0] | 0) + dx);
+  const ys = s.map((v) => (v[1] | 0) + dy);
+  return { x0: Math.min(...xs), x1: Math.max(...xs) + 8, y0: Math.min(...ys), y1: Math.max(...ys) + 8 };
+}
+const chevauche = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+const signe = (v) => (v << 24) >> 24;
+
+// Contact entre notre perso (`etat` = lireEtat(ram)) et celui d'un pote tel qu'on le voit (`lui` : sa boîte, ou null).
+// Chaque jeu ne décide que pour son perso : on rebondit (comme sur un Goomba) ou on est repoussé.
+// `aGauche` départage deux persos presque l'un dans l'autre, pareil des deux côtés (sinon le retard du réseau
+// fait que chacun voit l'autre derrière lui, et ils partent ensemble du même côté).
+// Renvoie true si le pote prend un coup (on lui tombe sur la tête, on a l'étoile, ou une de nos boules de feu
+// le touche) : c'est son jeu qui l'appliquera.
+export function heurter(ram, etat, lui, aGauche) {
+  if (!lui) return false;
+  let coup = false;
+  for (const i of [0, 1]) {
+    if (ram[0x24 + i] === 1 && chevauche(boite([boule(ram, i)]), lui)) {
+      ram[0x24 + i] = 0x80; // la boule explose, comme sur un ennemi
+      coup = true;
+    }
+  }
+  const moi = solide(ram) && boite(etat.spr);
+  if (!moi || !chevauche(moi, lui)) return coup;
+  if (ram[0x79f]) return true; // étoile : lui est touché, pas nous
+  if (moi.y1 - lui.y0 <= (lui.y1 - lui.y0) / 2) { // nos pieds dans le haut de sa boîte
+    if (signe(ram[0x9f]) <= 0) return coup; // on monte : rien
+    ram[0x9f] = 0xfc; // rebond, comme le jeu après un Goomba écrasé
+    ram[0xff] = 0x04; // et son bruit
+    return true;
+  }
+  if (lui.y1 - moi.y0 <= (moi.y1 - moi.y0) / 2) return coup; // c'est lui qui nous tombe dessus : son jeu décide
+  const ecart = moi.x0 + moi.x1 - lui.x0 - lui.x1;
+  const cote = Math.abs(ecart) < 8 ? (aGauche ? -1 : 1) : Math.sign(ecart);
+  if (cote * signe(ram[0x57]) < 0x18) ram[0x57] = (cote * 0x18) & 0xff; // vitesse de marche, en s'éloignant
+  return coup;
+}
+
+// Un pote nous a touchés : comme un ennemi (InjurePlayer du désassemblage), grand ou en feu → petit
+// avec le clignotement d'invincibilité, petit → mort. `couleurs` : la tenue normale du perso.
+// false si on ne pouvait pas être touché (étoile, clignotement, pas en jeu…).
+export function blesser(ram, couleurs) {
+  if (ram[0x770] !== 1 || !solide(ram) || ram[0x79f]) return false;
+  if (ram[0x756]) {
+    if (ram[0x756] === 2) { // fin de la fleur : remettre la tenue normale, par le tampon que le jeu envoie à l'écran
+      const o = ram[0x300];
+      [0x3f, 0x11, 3, ...couleurs, 0].forEach((v, k) => (ram[0x301 + o + k] = v));
+      ram[0x300] = o + 6;
+    }
+    ram[0x756] = 0; // petit (la taille change pendant l'animation)
+    ram[0x79e] = 8; // invincible un moment
+    ram[0xff] = 0x10; // bruit du coup
+    ram[0x0e] = 0x0a; // animation : rapetisser en clignotant
+  } else {
+    ram[0x57] = 0;
+    ram[0xfc] = 1; // musique de la mort
+    ram[0x9f] = 0xfc; // petit saut
+    ram[0x0e] = 0x0b; // animation de la mort
+  }
+  ram[0x1d] = 1;
+  ram[0x747] = 0xff; // le jeu se fige le temps de l'animation
+  ram[0x775] = 0;
+  return true;
 }
 
 export function couleursDe(etat, palette) {

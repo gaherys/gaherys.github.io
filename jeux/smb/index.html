@@ -91,7 +91,7 @@
         <label>Volume <input type="range" id="volume" min="0" max="100"></label>
         <label class="case"><input type="checkbox" id="large"> Écran large 16:9</label>
         <button class="secondaire" id="plein-ecran" type="button" disabled>Plein écran</button>
-        <p class="doux" id="vitesse">Version 9</p>
+        <p class="doux" id="vitesse">Version 10</p>
       </div>
       <h2>Touches</h2>
       <dl>
@@ -110,6 +110,8 @@
       <div class="options">
         <label class="case"><input type="checkbox" id="chaos"> Mode chaotique</label>
         <p class="doux">Finir un niveau sans prendre un seul coup renvoie un adversaire au hasard dans un niveau qu'il a déjà fini.</p>
+        <label class="case"><input type="checkbox" id="collisions" checked> Collisions entre joueurs</label>
+        <p class="doux">On se bouscule, et sauter sur la tête d'un pote lui fait le même effet qu'un Goomba. Boules de feu et étoile aussi.</p>
       </div>
       <button class="secondaire" id="reset" type="button">Nouvelle course (tout le monde)</button>
     </section>
@@ -121,8 +123,9 @@
 <script src="../../vendor/mqtt.min.js"></script>
 <script type="module">
   // ?v= : GitHub Pages laisse les fichiers 10 min en cache ; changer le numéro force le rechargement après une mise à jour
-  import { PERSOS, lireRom, recolorer, tempsEnSecondes, passerEnPal, viesInfinies, lireEtat, cameraX, couleursDe, dessinerSprites, MARIO_DEBOUT, teleporter } from "./jeu.js?v=8";
-  import { rejoindre, salon, pseudo } from "../../commun/salle.js?v=8";
+  import { PERSOS, lireRom, recolorer, tempsEnSecondes, passerEnPal, viesInfinies, lireEtat, cameraX, couleursDe, dessinerSprites, MARIO_DEBOUT, teleporter, boite, heurter, blesser } from "./jeu.js?v=9";
+  import { rejoindre, salon, pseudo } from "../../commun/salle.js?v=11";
+  import { ouvrirDirect } from "./direct.js?v=1";
 
   const $ = (id) => document.getElementById(id);
   const PALETTE = new jsnes.NES().ppu.palTable.curTable;
@@ -263,15 +266,19 @@
     course.tp = choix[Math.floor(Math.random() * choix.length)];
     annoncer(`${exploit} : retour au ${nomNiveau(course.tp)} pour toi !`);
   }
-  function changerChaos(actif, par) {
-    if ($("chaos").checked === actif) return;
-    $("chaos").checked = actif;
-    annoncer(`${par} a ${actif ? "activé" : "désactivé"} le mode chaotique.`);
+  // Options partagées par tout le salon : case → [clé dans les messages, nom]
+  const OPTIONS = { chaos: ["modeChaos", "le mode chaotique"], collisions: ["collisions", "les collisions entre joueurs"] };
+  function changerOption(id, actif, par) {
+    if ($(id).checked === actif) return;
+    $(id).checked = actif;
+    annoncer(`${par} a ${actif ? "activé" : "désactivé"} ${OPTIONS[id][1]}.`);
   }
-  $("chaos").addEventListener("change", () => {
-    reseau.envoyer({ modeChaos: $("chaos").checked }, true);
-    annoncer(`Tu as ${$("chaos").checked ? "activé" : "désactivé"} le mode chaotique pour tout le monde.`);
-  });
+  for (const [id, [cle, nom]] of Object.entries(OPTIONS)) {
+    $(id).addEventListener("change", () => {
+      reseau.envoyer({ [cle]: $(id).checked }, true);
+      annoncer(`Tu as ${$(id).checked ? "activé" : "désactivé"} ${nom} pour tout le monde.`);
+    });
+  }
 
   // Message important : dans le panneau de la course et en bandeau sur le jeu pendant 5 s
   let finAnnonce;
@@ -303,9 +310,14 @@
   function recevoirMessage(m) {
     const nom = String(m.pseudo).slice(0, 16);
     if (m.reset === true) return recommencer(nom);
-    if (typeof m.modeChaos === "boolean") return changerChaos(m.modeChaos, nom);
+    const option = Object.keys(OPTIONS).find((id) => typeof m[OPTIONS[id][0]] === "boolean");
+    if (option) return changerOption(option, m[OPTIONS[option][0]], nom);
     if (typeof m.tp === "string") return subirChaos(m, nom);
-    if (!potes.has(m.id) && $("chaos").checked) reseau.envoyer({ modeChaos: true }, true); // un nouveau venu se met au diapason
+    if (typeof m.coup === "string") return m.coup === reseau.id && subirCoup(m.id);
+    if (!potes.has(m.id)) { // un nouveau venu se met au diapason
+      if ($("chaos").checked) reseau.envoyer({ modeChaos: true }, true);
+      if (!$("collisions").checked) reseau.envoyer({ collisions: false }, true);
+    }
     const p = potes.get(m.id) ?? { tampon: [], gigue: 0 };
     Object.assign(p, {
       pseudo: nom,
@@ -316,10 +328,50 @@
       chrono: entier(m.chrono, 1e7),
       fini: entier(m.fini, 1e7),
     });
-    if (Array.isArray(m.etats)) recevoirEtats(p, m.etats.slice(0, 12));
+    if (Array.isArray(m.etats) && !enDirect(p)) recevoirEtats(p, m.etats.slice(0, 12));
     potes.set(m.id, p);
+    liens.voir(m.id, m.cle);
   }
+
+  // Liaison directe avec chaque pote (le relais reste la roue de secours) : l'état de chacune de ses images,
+  // ou un coup qu'il nous donne
+  const enDirect = (p) => performance.now() - (p.direct ?? -1e4) < 500;
+  function recevoirDirect(id, d) {
+    const p = potes.get(id);
+    if (!p) return;
+    if (d?.coup === true) return subirCoup(id);
+    let e;
+    try {
+      e = JSON.parse(d);
+    } catch {
+      return;
+    }
+    p.direct = performance.now();
+    recevoirEtats(p, [e]);
+  }
+  const liens = await ouvrirDirect(pseudo(), recevoirDirect);
   const reseau = rejoindre("smb", recevoirMessage);
+
+  // --- Collisions entre joueurs : chaque jeu ne fait bouger que son perso, et dit aux autres quand il les touche ---
+  function heurterPotes(etat) {
+    if (!etat.zone || !$("collisions").checked) return;
+    for (const [id, p] of potes) {
+      const v = p.vue; // le pote tel qu'il est dessiné : on se cogne à ce qu'on voit
+      if (Date.now() - p.vu > 3000 || v?.etat.zone !== etat.zone || v.etat.solide !== true) continue;
+      if (heurter(ram, etat, boite(v.etat.spr, v.dx, v.dy), reseau.id < id)) donnerCoup(id, p);
+    }
+  }
+  function donnerCoup(id, p) {
+    if (performance.now() - (p.coup ?? -1e4) < 500) return; // un seul : ensuite il clignote ou il meurt
+    p.coup = performance.now();
+    if (enDirect(p)) liens.envoyer(id, { coup: true });
+    else reseau.envoyer({ coup: id }, true);
+  }
+  function subirCoup(id) {
+    const v = potes.get(id)?.vue;
+    // seulement d'un pote qu'on voit dans notre zone : le relais est public
+    if ($("collisions").checked && nes && v && v.etat.zone === lireEtat(ram).zone) blesser(ram, PERSOS[perso].couleurs);
+  }
 
   function recevoirEtats(p, etats) {
     for (const e of etats) {
@@ -335,20 +387,12 @@
     p.gigue = Math.max(ecart - p.decalage, p.gigue * 0.995);
   }
 
-  function ancre(e) {
-    if (!Array.isArray(e?.spr) || !e.spr.length) return null;
-    const spr = e.spr.slice(0, 8);
-    const xs = spr.map((s) => (Array.isArray(s) ? s[0] | 0 : 0));
-    const ys = spr.map((s) => (Array.isArray(s) ? s[1] | 0 : 0));
-    return { x: Math.min(...xs), xMax: Math.max(...xs), y: Math.min(...ys) };
-  }
-
   function etatAffiche(p) {
     const tampon = p.tampon;
     if (!tampon.length) return null;
-    // retard d'affichage : la gigue mesurée + de quoi tenir jusqu'au message suivant (~140 ms d'images par message)
-    // pour avoir toujours l'image suivante en réserve ; il varie en douceur
-    const voulu = Math.min(600, p.gigue + 180);
+    // retard d'affichage : la gigue mesurée + de quoi tenir jusqu'au message suivant (~140 ms d'images par message
+    // par le relais, une image en direct) pour avoir toujours l'image suivante en réserve ; il varie en douceur
+    const voulu = Math.min(600, p.gigue + (enDirect(p) ? 40 : 180));
     p.retard = (p.retard ?? voulu) + Math.max(-0.2, Math.min(2, voulu - (p.retard ?? voulu)));
     const cible = horloge() - p.decalage - p.retard;
     while (tampon.length > 2 && tampon[1].t <= cible) tampon.shift();
@@ -356,14 +400,15 @@
     if (!b || cible <= a.t) return { etat: a, dx: 0, dy: 0 };
     const f = Math.min(1, (cible - a.t) / (b.t - a.t));
     const etat = f < 0.5 ? a : b;
-    const pa = ancre(a);
-    const pb = ancre(b);
-    const pe = ancre(etat);
+    const pa = boite(a.spr);
+    const pb = boite(b.spr);
+    const pe = boite(etat.spr);
     // grand écart (mort, tuyau…) : pas de glissade, on se place directement
-    if (!pa || !pb || !pe || Math.abs(pb.x - pa.x) > 48 || Math.abs(pb.y - pa.y) > 48) return { etat, dx: 0, dy: 0 };
-    return { etat, dx: Math.round(pa.x + (pb.x - pa.x) * f - pe.x), dy: Math.round(pa.y + (pb.y - pa.y) * f - pe.y) };
+    if (!pa || !pb || !pe || Math.abs(pb.x0 - pa.x0) > 48 || Math.abs(pb.y0 - pa.y0) > 48) return { etat, dx: 0, dy: 0 };
+    return { etat, dx: Math.round(pa.x0 + (pb.x0 - pa.x0) * f - pe.x0), dy: Math.round(pa.y0 + (pb.y0 - pa.y0) * f - pe.y0) };
   }
 
+  // p.vue : calculée à chaque image du jeu (onGenerateFrame), pour les collisions comme pour le dessin
   function dessinerPotes(ctx) {
     const ici = lireEtat(ram).zone;
     if (!ici) return;
@@ -374,14 +419,16 @@
     ctx.strokeStyle = "#000";
     for (const p of potes.values()) {
       if (Date.now() - p.vu > 3000) continue;
-      const vue = etatAffiche(p);
-      const a = vue && vue.etat.zone === ici && ancre(vue.etat);
+      const vue = p.vue;
+      const a = vue && vue.etat.zone === ici && boite(vue.etat.spr);
       if (!a) continue;
-      dessinerSprites(ctx, rom.chr, couleursDe({ perso: p.perso, feu: vue.etat.feu }, PALETTE), vue.etat.spr, camX - vue.dx, vue.dy);
-      const x = (a.x + a.xMax) / 2 + 4 - camX + vue.dx;
+      const couleurs = couleursDe({ perso: p.perso, feu: vue.etat.feu }, PALETTE);
+      dessinerSprites(ctx, rom.chr, couleurs, vue.etat.spr, camX - vue.dx, vue.dy);
+      dessinerSprites(ctx, rom.chr, couleurs, vue.etat.boules, camX);
+      const x = (a.x0 + a.x1) / 2 - camX + vue.dx;
       ctx.fillStyle = "#fff";
-      ctx.strokeText(p.pseudo, x, a.y + vue.dy - 3);
-      ctx.fillText(p.pseudo, x, a.y + vue.dy - 3);
+      ctx.strokeText(p.pseudo, x, a.y0 + vue.dy - 3);
+      ctx.fillText(p.pseudo, x, a.y0 + vue.dy - 3);
     }
   }
 
@@ -442,7 +489,7 @@
   }
 
   // Compteur de vitesse visible : pour vérifier d'un coup d'œil que le jeu ne s'emballe pas
-  const VERSION = 9;
+  const VERSION = 10;
   let images = 0;
   setInterval(() => {
     if (nes) $("vitesse").textContent = `Version ${VERSION} · ${images} images/s (normal : ${rom.pal ? 50 : 60})`;
@@ -450,8 +497,12 @@
   }, 1000);
 
   setInterval(() => {
-    for (const [id, p] of potes) if (Date.now() - p.vu > 5000) potes.delete(id);
-    if (!nes) reseau.envoyer({ perso, ...infosCourse() });
+    for (const [id, p] of potes) {
+      if (Date.now() - p.vu < 5000) continue;
+      potes.delete(id);
+      liens.fermer(id);
+    }
+    if (!nes) reseau.envoyer({ perso, cle: liens.cle, ...infosCourse() });
     $("statut").textContent = reseau.connecte() ? `Salon « ${salon()} »` : "Connexion au salon…";
     const joueurs = [{ pseudo: pseudo(), perso, moi: true, ...infosCourse() }, ...potes.values()];
     $("joueurs").replaceChildren(...joueurs.map(ligneJoueur));
@@ -548,18 +599,21 @@
       suivreCourse();
       const etat = lireEtat(ram);
       etat.t = Math.round(++n * minuteur.interval); // horloge de jeu : régulière même quand les images sont calculées par paquets
+      liens.envoyerEtat(JSON.stringify(etat));
       lot.push(etat);
       if (lot.length >= parMessage) {
-        reseau.envoyer({ perso, etats: lot, ...infosCourse() });
+        reseau.envoyer({ perso, cle: liens.cle, etats: lot, ...infosCourse() });
         lot = [];
       }
+      for (const p of potes.values()) p.vue = etatAffiche(p);
+      heurterPotes(etat);
     };
     minuteur.onWriteFrame = () => {
       afficherImage();
       dessinerPotes(ctx);
     };
     suivreManette();
-    window.nesDebug = { nes, potes, navigateur, recevoirMessage, get ram() { return ram; }, get course() { return course; } }; // pour tester depuis la console
+    window.nesDebug = { nes, potes, navigateur, recevoirMessage, liens, reseau, get ram() { return ram; }, get course() { return course; } }; // pour tester depuis la console
   });
 </script>
 <script type="module" src="decor.js?v=1"></script>

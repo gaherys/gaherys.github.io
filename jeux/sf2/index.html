@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Street Fighter II Turbo · La Salle de Jeux</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@400;500&display=swap">
+<link rel="stylesheet" href="../../commun/style.css?v=10">
+<style>
+  .entete { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; }
+  .entete a { font-size: 14px; }
+  .grille { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  @media (max-width: 820px) { .grille { grid-template-columns: minmax(0, 1fr); } }
+  .colonne { display: grid; gap: 20px; align-content: start; }
+  .bloc { display: grid; gap: 12px; justify-items: start; }
+  .bloc h2, .bloc p { margin: 0; }
+  .bloc label { width: 100%; }
+  #ecran { position: relative; background: #000; border: 2px solid var(--bord); border-radius: 4px; display: grid; place-items: center; --p: 1.333; }
+  #ecran:fullscreen { border: 0; border-radius: 0; }
+  #ecran canvas { width: 100%; aspect-ratio: var(--p); image-rendering: pixelated; }
+  #ecran:fullscreen canvas { width: min(100vw, 100vh * var(--p)); }
+  #attente { position: absolute; inset: auto 12px 12px; text-align: center; background: rgb(0 0 0 / 0.8); padding: 10px; border-radius: 4px; }
+  #defi { position: absolute; inset: 12px 12px auto; z-index: 1; background: var(--panneau); border: 3px solid var(--or); border-radius: 4px; padding: 12px; display: grid; gap: 10px; justify-items: center; text-align: center; }
+  #defi p { margin: 0; }
+  #joueurs { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 8px; }
+  #joueurs li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; background: var(--fond); border-radius: 4px; padding: 8px 12px; }
+  #joueurs li.impossible { opacity: 0.65; }
+  #joueurs div { min-width: 0; overflow-wrap: anywhere; }
+  #joueurs small { color: var(--doux); font-size: 13px; }
+  #lien { font-size: 13px; }
+  #volume { width: 100%; accent-color: var(--or); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
+  dt { color: var(--or); }
+  dd { margin: 0; color: var(--doux); }
+  table { border-collapse: collapse; font-size: 14px; width: 100%; }
+  th, td { text-align: left; padding: 3px 10px 3px 0; }
+  thead th { color: var(--doux); font-weight: 400; font-size: 12px; }
+  tbody th { color: var(--or); font-weight: 400; }
+  td { color: var(--texte); }
+  #erreur:empty, #info:empty { display: none; }
+  #erreur, #info { margin: 0; background: var(--panneau); padding: 8px 12px; border-radius: 4px; }
+  #erreur { color: var(--cerise); }
+  /* Thème « combat de rue au crépuscule » : soleil couchant, ville, foule, plancher (décor dessiné par decor.js) */
+  :root { --fond: #1b0d26; --panneau: #2a1236; --bord: #c8573a; --texte: #fff4e6; --doux: #f0c6b0; --or: #ffc23d; --cerise: #ff6b6b; }
+  body { background: linear-gradient(#170a33, #4a1d5e 40%, #b23b55 75%, #f07a3a) fixed; padding-bottom: 200px; }
+  h1 { color: var(--or); text-shadow: 3px 3px 0 #8f1d2c; }
+  .entete { background: rgb(27 13 38 / 0.75); padding: 10px 16px; border-radius: 4px; }
+  .panneau { border-width: 3px; box-shadow: 0 4px 0 #12061a; }
+  button.secondaire { background: #7a2e46; box-shadow: 0 4px 0 #12061a; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="entete">
+    <a href="../../">← Salle de jeux</a>
+    <h1>Street Fighter II Turbo</h1>
+    <span class="doux" id="statut" aria-live="polite">Connexion au salon…</span>
+  </header>
+
+  <div class="grille">
+    <div class="colonne">
+      <div id="ecran" hidden>
+        <canvas id="toile" aria-label="Écran du jeu"></canvas>
+        <p id="attente" hidden></p>
+        <div id="defi" role="alert" hidden>
+          <p id="defi-texte"></p>
+          <div class="ligne">
+            <button id="accepter" type="button">Accepter</button>
+            <button class="secondaire" id="refuser" type="button">Refuser</button>
+          </div>
+        </div>
+      </div>
+      <p id="erreur" role="alert"></p>
+      <p id="info" aria-live="polite"></p>
+
+      <section id="invite" class="panneau bloc" hidden>
+        <h2>Rejoindre le combat</h2>
+        <p class="doux">Tu seras le joueur 2, comme si ta manette était branchée sur sa console.</p>
+        <button id="rejoindre" type="button">Rejoindre</button>
+      </section>
+
+      <section id="choix" class="panneau bloc" hidden>
+        <h2>Le jeu</h2>
+        <p class="doux">Choisis ton fichier « Street Fighter II Turbo (Europe) » pour Super Nintendo : le .sfc, ou le .zip tel quel. Il reste sur ton ordi, et la page s'en souvient : tu ne le choisis qu'une fois. Ton adversaire doit avoir exactement le même fichier.</p>
+        <button id="choisir" type="button">Choisir le fichier</button>
+        <input type="file" id="fichier" accept=".sfc,.smc,.zip" hidden>
+      </section>
+
+      <section id="lobby" class="panneau bloc" hidden>
+        <h2>Trouver un adversaire</h2>
+        <p class="doux">Entre dans le lobby : tu peux défier tous ceux qui ont le même jeu. Le combat commence au choix des combattants. En attendant, entraîne-toi contre l'ordinateur.</p>
+        <label>Ton pseudo <input type="text" id="pseudo" maxlength="16"></label>
+        <button id="entrer" type="button" disabled>Entrer dans le lobby</button>
+        <p class="doux" id="lobby-info" aria-live="polite"></p>
+        <button class="secondaire" id="annuler" type="button" hidden>Annuler le défi</button>
+        <ul id="joueurs"></ul>
+        <p class="doux">Dans le lobby, ton pseudo est visible par tous. Pendant un combat, la liaison est directe : ton adversaire peut connaître ton adresse IP.</p>
+      </section>
+
+      <section id="inviter" class="panneau bloc" hidden>
+        <h2>Le lien pour ton pote</h2>
+        <label>Envoie-le seulement à lui : celui qui l'a prend la manette 2 <input type="text" id="lien" readonly></label>
+        <button id="copier" type="button">Copier le lien</button>
+        <p class="doux">Quand il arrive, vous partez tous les deux du choix des combattants. Garde le même lien pour toute la soirée.</p>
+      </section>
+    </div>
+
+    <div class="colonne">
+      <section class="panneau bloc">
+        <h2>La liaison</h2>
+        <dl>
+          <dt>État</dt><dd id="etat">en attente</dd>
+          <dt>Aller-retour</dt><dd id="ping">?</dd>
+          <dt>Retard des touches</dt><dd id="retard">?</dd>
+          <dt>Rollback</dt><dd id="rollback">?</dd>
+        </dl>
+      </section>
+      <section class="panneau bloc" id="bloc-match" hidden>
+        <h2>Le combat</h2>
+        <p id="contre"></p>
+        <div class="ligne">
+          <button id="revanche" type="button">Revanche</button>
+          <button class="secondaire" id="quitter" type="button">Quitter</button>
+        </div>
+        <p class="doux">La revanche démarre quand vous la demandez tous les deux : retour au choix des combattants.</p>
+      </section>
+      <section class="panneau bloc" id="bloc-partie" hidden>
+        <h2>La partie</h2>
+        <div class="ligne">
+          <button class="secondaire" id="combattants" type="button">Choix des combattants</button>
+          <button class="secondaire" id="recommencer" type="button">Éteindre et rallumer</button>
+        </div>
+        <p class="doux">« Choix des combattants » va droit au mode V.S. BATTLE à deux (avec ton pote, ou une deuxième manette sur ce PC). « Éteindre et rallumer » repart de l'écran titre, pour jouer contre l'ordinateur.</p>
+      </section>
+      <section class="panneau bloc">
+        <h2>Réglages</h2>
+        <label>Volume <input type="range" id="volume" min="0" max="100"></label>
+        <button class="secondaire" id="plein-ecran" type="button">Plein écran</button>
+      </section>
+      <section class="panneau bloc">
+        <h2>Les commandes</h2>
+        <table>
+          <thead><tr><th scope="col">Coup</th><th scope="col">Manette</th><th scope="col">Clavier</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Poing faible</th><td>X</td><td>U</td></tr>
+            <tr><th scope="row">Poing moyen</th><td>Y</td><td>I</td></tr>
+            <tr><th scope="row">Poing fort</th><td>RB</td><td>O</td></tr>
+            <tr><th scope="row">Pied faible</th><td>A</td><td>J</td></tr>
+            <tr><th scope="row">Pied moyen</th><td>B</td><td>K</td></tr>
+            <tr><th scope="row">Pied fort</th><td>RT</td><td>L</td></tr>
+            <tr><th scope="row">Bouger</th><td>Croix, stick</td><td>ZQSD, flèches</td></tr>
+            <tr><th scope="row">Pause, menus</th><td>Start</td><td>Entrée</td></tr>
+          </tbody>
+        </table>
+        <p class="doux">Manette Xbox ou pareille. Pour se protéger, on recule. Sur un seul PC, une deuxième manette fait le joueur 2.</p>
+        <p class="doux">Version 1</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="../../vendor/mqtt.min.js"></script>
+<script type="module">
+  import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "../distance/liaison.js?v=7";
+  import { ouvrir } from "../deux/moteur.js?v=3";
+  import { nouvelEchange } from "../deux/ensemble.js?v=2";
+  import { lire } from "../deux/touches.js?v=2";
+  import { lireJeu } from "../deux/fichier.js?v=2";
+  import { ouvrirLobby } from "../deux/lobby.js?v=1";
+  import { salon, pseudo, changerPseudo, rejoindre } from "../../commun/salle.js?v=11";
+  import { NOM, CODE, allerAuChoix } from "./jeu.js?v=1";
+
+  const VERSION = 2; // comme jeux/deux : à augmenter quand on recompile vendor/ ou qu'on change ensemble.js ou moteur.js
+  const $ = (id) => document.getElementById(id);
+  const dire = (id, texte) => { if ($(id).textContent !== texte) $(id).textContent = texte; };
+  const memoire = {
+    lire(cle) { try { return localStorage.getItem(cle); } catch { return null; } },
+    ecrire(cle, v) { try { localStorage.setItem(cle, v); } catch {} },
+  };
+  const cleDuLien = location.hash.slice(1);
+  const parLien = cleValide(cleDuLien); // venu par le lien d'un pote
+  let estInvite = parLien; // joueur 2 : l'autre PC a la partie de référence
+  const PAQUET = 60000; // octets par message, en dessous de la limite des navigateurs
+
+  // --- Le fichier du jeu, gardé dans ce navigateur (même base que jeux/deux) ---
+  const base = new Promise((ok, non) => {
+    const r = indexedDB.open("deux", 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore("jeux", { keyPath: "code" }); r.result.createObjectStore("parties"); };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => non(r.error);
+  });
+  async function dansBase(rayon, mode, action) {
+    const t = (await base).transaction(rayon, mode);
+    const r = action(t.objectStore(rayon));
+    return new Promise((ok, non) => { t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => non(t.error); });
+  }
+  const jeuGarde = (code) => dansBase("jeux", "readonly", (s) => s.get(code)).catch(() => undefined);
+
+  // --- Manettes et clavier ---
+  // Boutons de la Super Nintendo (bits libretro). Dans le jeu : Y X L = poing faible, moyen, fort ; B A R = pied faible, moyen, fort.
+  const B = 0, Y = 1, START = 3, HAUT = 4, BAS = 5, GAUCHE = 6, DROITE = 7, A = 8, X = 9, L = 10, R = 11;
+  // Manette du navigateur (0 A, 1 B, 2 X, 3 Y, 5 RB, 7 RT, 9 Start, 12-15 croix) : les poings en haut, les pieds en bas, comme les Street Fighter récents
+  const MANETTE = { 2: Y, 3: X, 5: L, 0: B, 1: A, 7: R, 9: START, 12: HAUT, 13: BAS, 14: GAUCHE, 15: DROITE };
+  // Clavier, par place des touches (KeyW = Z en AZERTY, KeyA = Q) : U I O les poings, J K L les pieds
+  const CLAVIER = {
+    KeyW: HAUT, KeyS: BAS, KeyA: GAUCHE, KeyD: DROITE, ArrowUp: HAUT, ArrowDown: BAS, ArrowLeft: GAUCHE, ArrowRight: DROITE,
+    KeyU: Y, KeyI: X, KeyO: L, KeyJ: B, KeyK: A, KeyL: R, Enter: START,
+  };
+  const toucher = (pad, clavier) => lire(pad, [], MANETTE) | [...clavier].reduce((t, c) => t | 1 << CLAVIER[c], 0);
+  const appuyees = new Set();
+  addEventListener("keydown", (e) => {
+    son?.resume(); // le navigateur ne laisse sortir le son qu'après un geste du joueur
+    if (!moteur || e.ctrlKey || e.metaKey || e.altKey || !(e.code in CLAVIER) || e.target.matches?.("input[type=text], input[type=range]")) return;
+    appuyees.add(e.code);
+    e.preventDefault();
+  });
+  addEventListener("pointerdown", () => son?.resume());
+  addEventListener("keyup", (e) => appuyees.delete(e.code));
+  addEventListener("blur", () => appuyees.clear());
+  const manettes = () => [...(navigator.getGamepads?.() ?? [])].filter((p) => p?.connected);
+
+  // --- Le jeu ---
+  let jeu = null; // voir lireJeu
+  let moteur = null;
+  let depart = null; // l'état du choix des combattants : chaque combat commence là
+  let relie = false; // les deux PC jouent la même partie
+  let fige = false; // pendant un échange d'état
+  let manche = 0;
+  let liaison = null;
+  const echange = nouvelEchange((b) => liaison?.envoyerManette(b));
+
+  async function prendre(nouveau) {
+    $("erreur").textContent = "";
+    relie = false;
+    moteur = null;
+    jeu = nouveau;
+    dire("info", "La console s'allume…");
+    let m;
+    try {
+      const fabrique = (await import(`../../vendor/snes.js?v=${VERSION}`)).default;
+      m = await ouvrir(fabrique, jeu, { locateFile: (f) => new URL(`../../vendor/${f}?v=${VERSION}`, location.href).href });
+      if (!parLien) { // l'invité par lien reçoit le départ de l'hôte
+        await allerAuChoix(m);
+        depart = await m.sauver();
+        m.recommencer();
+      }
+    } catch (e) {
+      if (jeu === nouveau) { jeu = null; dire("info", ""); $("erreur").textContent = `Le jeu n'a pas pu se lancer : ${e.message}.`; }
+      return;
+    }
+    if (jeu !== nouveau) return; // relancé entre-temps
+    moteur = m;
+    fige = estInvite; // l'invité attend l'état de l'hôte
+    dansBase("jeux", "readwrite", (s) => s.put(jeu)).catch(() => {});
+    ouvrirSon();
+    $("ecran").style.setProperty("--p", moteur.proportions || 4 / 3); // forme de l'image sur une vraie télé
+    $("ecran").hidden = false;
+    $("choix").hidden = true;
+    dire("info", "");
+    document.activeElement?.blur();
+    if (parLien) {
+      attendre("On se met au même endroit que ton pote…");
+      liaison.envoyer({ type: "charge", empreinte: moteur.empreinte });
+    } else {
+      $("bloc-partie").hidden = false;
+      lobby?.annoncer();
+      montrerLobby();
+      annoncer();
+    }
+  }
+  $("choisir").addEventListener("click", () => $("fichier").click());
+  $("fichier").addEventListener("change", async () => {
+    const fichiers = [...$("fichier").files];
+    $("fichier").value = "";
+    if (!fichiers.length) return;
+    $("erreur").textContent = "";
+    dire("info", "Lecture du jeu…");
+    const lu = await lireJeu(fichiers).catch((e) => ({ erreur: e.message }));
+    dire("info", "");
+    if (lu.code !== CODE) {
+      $("erreur").textContent = `${lu.erreur ? `Ce fichier ne va pas (${lu.erreur}).` : "Ce n'est pas ce jeu, ou pas cette version."} Il faut « ${NOM} » pour Super Nintendo (le .sfc, ou le .zip tel quel) : exactement le même fichier pour les deux joueurs, sinon leurs parties ne seraient pas pareilles.`;
+      return;
+    }
+    prendre(lu);
+  });
+
+  // --- Image et son ---
+  const ctx = $("toile").getContext("2d");
+  function dessiner() {
+    const { l, h, octets } = moteur.image();
+    if (ctx.canvas.width !== l || ctx.canvas.height !== h) Object.assign(ctx.canvas, { width: l, height: h });
+    ctx.putImageData(new ImageData(octets.slice(), l, h), 0, 0);
+  }
+  let son = null;
+  let volume = null;
+  let prochainSon = 0;
+  function ouvrirSon() {
+    son?.close();
+    son = new AudioContext({ sampleRate: Math.round(moteur.frequence) });
+    volume = son.createGain();
+    volume.connect(son.destination);
+    prochainSon = 0;
+    reglerVolume();
+  }
+  function jouerSon() {
+    const [g, d] = moteur.son();
+    if (!g.length) return;
+    const tampon = son.createBuffer(2, g.length, son.sampleRate);
+    tampon.copyToChannel(g, 0);
+    tampon.copyToChannel(d, 1);
+    if (prochainSon < son.currentTime || prochainSon > son.currentTime + 0.3) prochainSon = son.currentTime + 0.06;
+    const source = son.createBufferSource();
+    source.buffer = tampon;
+    source.connect(volume);
+    source.start(prochainSon);
+    prochainSon += g.length / son.sampleRate;
+  }
+  $("volume").value = Number(memoire.lire("volume") ?? 80);
+  const reglerVolume = () => { if (volume) volume.gain.value = ($("volume").value / 100) ** 2; };
+  $("volume").addEventListener("input", () => { memoire.ecrire("volume", $("volume").value); reglerVolume(); });
+  $("plein-ecran").addEventListener("click", () => $("ecran").requestFullscreen?.().catch(() => {}));
+
+  // --- Le temps qui passe ---
+  const attendre = (texte) => { $("attente").hidden = !texte; if (texte) dire("attente", texte); };
+  let horloge = 0;
+  let derniereImage = 0;
+  function battre() {
+    if (!moteur || fige) return;
+    const t = performance.now();
+    if (t - horloge > 250) horloge = t; // départ, pause : on ne rattrape pas
+    let faites = 0;
+    if (relie) echange.entretenir();
+    while (t - horloge >= 1000 / moteur.ips && faites < 4) {
+      const [pad1, pad2] = manettes();
+      const miennes = toucher(pad1, appuyees);
+      if (relie) {
+        const suite = echange.avancer(miennes, moteur.recul());
+        if (!suite) break;
+        moteur.jouer(suite, estInvite, noter);
+        controler();
+      } else moteur.avancer([miennes, toucher(pad2, [])]); // tout seul : une deuxième manette sur ce PC fait le joueur 2
+      jouerSon();
+      horloge += 1000 / moteur.ips * (relie ? echange.rythme() : 1);
+      faites++;
+    }
+    if (faites) {
+      dessiner();
+      derniereImage = t;
+      attendre("");
+    } else if (relie && t - derniereImage > 600) attendre("On attend ton adversaire…");
+  }
+  // un minuteur à part : celui de la page est ralenti quand l'onglet est caché, et ça bloquerait aussi l'autre joueur
+  const minuteur = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 4)"], { type: "text/javascript" })));
+  minuteur.onmessage = () => { battre(); lobby?.battre(); };
+
+  // --- Rester identiques : toutes les 2 secondes et demie, les deux PC comparent leur image ---
+  const aVerifier = new Map(); // image → résumé ; une image recalculée écrase son premier résumé
+  const sommes = new Map();
+  let reparations = 0;
+  const noter = (image) => { if (image % 120 === 0) aVerifier.set(image, moteur.somme()); };
+  function controler() {
+    for (const [image, somme] of aVerifier) {
+      if (image >= echange.etat().sure) continue; // encore un pari
+      aVerifier.delete(image);
+      if (estInvite) liaison.envoyer({ type: "somme", manche, image, somme });
+      else comparer(image, somme);
+    }
+  }
+  function comparer(image, somme) {
+    if (!sommes.has(image)) return sommes.set(image, somme);
+    const pareil = sommes.get(image) === somme;
+    sommes.delete(image);
+    if (pareil) return;
+    reparations++;
+    synchroniser();
+  }
+
+  // --- Chez l'hôte : envoyer l'état complet du jeu, puis repartir ensemble ---
+  async function synchroniser(etatDeDepart) { // un état à remettre d'abord
+    const m = moteur;
+    if (!m || fige) return;
+    fige = true;
+    relie = false;
+    if (etatDeDepart) await m.restaurer(etatDeDepart);
+    const etat = await m.sauver();
+    const ping = (await chiffres(liaison.pc()).catch(() => null))?.ping ?? 60;
+    fige = false;
+    if (m !== moteur || !inviteEnJeu) return;
+    manche = manche + 1 & 255;
+    repartir();
+    liaison.envoyer({ type: "etat", manche, taille: etat.length, ping });
+    for (let i = 0; i < etat.length; i += PAQUET) liaison.envoyerOctets(etat.slice(i, i + PAQUET));
+    echange.commencer(manche, ping, true, m.recul());
+    derniereImage = performance.now();
+    relie = true;
+    dire("info", "");
+  }
+  function repartir() { // une nouvelle manche commence, des deux côtés
+    sommes.clear();
+    aVerifier.clear();
+    if (match) match.revanche = { moi: false, lui: false };
+    montrerMatch();
+  }
+  let inviteEnJeu = false; // l'invité a chargé le même jeu
+  let poteVenu = false; // le pote du lien privé est déjà arrivé une fois
+  const annoncer = () => { inviteEnJeu = false; if (jeu && moteur) liaison?.envoyer({ type: "jeu", nom: jeu.nom, code: jeu.code }); };
+
+  // --- État de la liaison, des deux côtés ---
+  const ETATS = {
+    appel: (n) => `${n} arrive…`, new: () => "connexion…", connecting: () => "connexion…", connected: (n) => `connecté avec ${n}`,
+    disconnected: () => "coupure, ça essaie de revenir…", closed: (n) => `${n} est parti`, failed: () => "impossible",
+  };
+  function changerEtat(e, nom) {
+    dire("etat", ETATS[e]?.(nom) ?? e);
+    $("erreur").textContent = e === "failed" ? "Vos deux box refusent la liaison directe. Essayez avec un autre réseau (partage de connexion du téléphone, par exemple)." : "";
+    if (match && e === "connected") match.connecte = true;
+    if (e !== "closed" && e !== "failed") return;
+    if (match) return finirMatch(e === "closed" ? `${match.nom} est parti.` : `La liaison avec ${match.nom} ne passe pas : certaines box refusent les liaisons directes.`);
+    inviteEnJeu = false;
+    lobby?.annoncer();
+    relie = false;
+    if (estInvite && moteur) { fige = true; attendre("Ton pote n'est plus là. Le combat reprendra tout seul s'il revient."); }
+  }
+  let rejoueesAvant = 0;
+  setInterval(async () => {
+    if (match && !match.connecte && performance.now() - match.debut > 30000) finirMatch(`${match.nom} ne répond pas.`);
+    if (liaison) dire("statut", liaison.connecte() ? `Salon « ${salon()} »` : "Connexion au salon…");
+    const { retard, recul, rejouees } = echange.etat();
+    dire("retard", relie ? `${Math.round(retard * 1000 / moteur.ips)} ms` : "?");
+    dire("rollback", !relie ? "?" : recul ? `actif (${Math.max(0, rejouees - rejoueesAvant)} images corrigées/s)` : "non : jeu trop lourd pour ce PC");
+    rejoueesAvant = rejouees ?? 0;
+    const pc = liaison?.pc();
+    if (pc?.connectionState !== "connected") return;
+    const c = await chiffres(pc);
+    dire("ping", c.ping === null ? "?" : `${c.ping} ms${c.ipv6 ? " (IPv6)" : ""}`);
+  }, 1000);
+
+  // --- Chez l'hôte ---
+  let ouverture = 0;
+  async function relier(creer) { // remplace la liaison en cours
+    const n = ++ouverture;
+    liaison?.fermer();
+    liaison = null;
+    inviteEnJeu = false;
+    const l = await creer();
+    if (n === ouverture) liaison = l;
+    else l.fermer(); // on a changé d'avis entre-temps
+  }
+  const recevoirInvite = (cle, dans) => relier(() => heberger(cle, pseudo(), null, {
+    etat: changerEtat,
+    pret: annoncer,
+    manette: (b) => echange.recevoir(b),
+    message(m) {
+      if (m.type === "charge" && moteur) {
+        if (m.empreinte !== moteur.empreinte) return liaison.envoyer({ type: "different" });
+        inviteEnJeu = true;
+        lobby?.annoncer();
+        // la première fois, au choix des combattants ; après une coupure, on reprend où on en était
+        const premier = match ? !match.commence : !poteVenu;
+        if (match) match.commence = true;
+        else poteVenu = true;
+        synchroniser(premier ? depart : null);
+      } else if (m.type === "somme" && m.manche === manche && relie) comparer(m.image, m.somme);
+      else if (m.type === "revanche") demanderRevanche("lui");
+    },
+  }, dans));
+  let clePrivee = null;
+  function attendrePote() {
+    dire("etat", "en attente de ton pote");
+    return recevoirInvite(clePrivee);
+  }
+  async function etreHote() {
+    for (const id of ["lobby", "inviter"]) $(id).hidden = false;
+    try { clePrivee = sessionStorage.getItem("sf2-cle"); } catch {} // le lien reste le même si l'hôte recharge la page
+    if (!cleValide(clePrivee ?? "")) clePrivee = nouvelleCle();
+    try { sessionStorage.setItem("sf2-cle", clePrivee); } catch {}
+    $("lien").value = `${location.origin}${location.pathname}?salon=${salon()}#${clePrivee}`;
+    $("lien").addEventListener("focus", () => $("lien").select());
+    $("copier").addEventListener("click", async () => {
+      await navigator.clipboard.writeText($("lien").value).then(() => { $("copier").textContent = "Copié ✓"; }, () => $("lien").focus());
+      setTimeout(() => { $("copier").textContent = "Copier le lien"; }, 2000);
+    });
+    $("combattants").addEventListener("click", async () => {
+      $("combattants").blur();
+      const m = moteur;
+      fige = true;
+      await m.restaurer(depart);
+      fige = false;
+      if (inviteEnJeu) synchroniser();
+    });
+    $("recommencer").addEventListener("click", () => {
+      $("recommencer").blur();
+      moteur.recommencer();
+      if (inviteEnJeu) synchroniser();
+    });
+    attendrePote();
+    entrerAuLobby();
+    const garde = await jeuGarde(CODE);
+    if (garde) prendre(garde);
+    else $("choix").hidden = false;
+  }
+
+  // --- Le lobby : trouver un adversaire ---
+  const LOBBY = "_lobby"; // un nom que les salons privés ne peuvent pas avoir
+  const titre = document.title;
+  let lobby = null;
+  let inscrit = false; // visible dans le lobby
+  let match = null; // contre un joueur du lobby : { nom, debut, connecte, commence, revanche }
+
+  async function entrerAuLobby() {
+    $("pseudo").value = pseudo();
+    $("pseudo").addEventListener("change", () => { $("pseudo").value = changerPseudo($("pseudo").value); lobby?.annoncer(); });
+    $("entrer").addEventListener("click", () => { $("entrer").blur(); inscrit = !inscrit; dire("info", ""); lobby.annoncer(); montrerLobby(); });
+    $("annuler").addEventListener("click", () => lobby.annuler());
+    $("accepter").addEventListener("click", () => lobby.accepter());
+    $("refuser").addEventListener("click", () => lobby.refuser());
+    $("revanche").addEventListener("click", () => { $("revanche").blur(); liaison.envoyer({ type: "revanche" }); demanderRevanche("moi"); });
+    $("quitter").addEventListener("click", () => finirMatch("Combat terminé."));
+    lobby = await ouvrirLobby((recevoir) => rejoindre("sf2", recevoir, LOBBY, { type: "parti" }), {
+      fiche: () => (inscrit && moteur ? { jeu: jeu.nom, code: jeu.code, mode: "combat", version: VERSION, libre: !match && !inviteEnJeu, depart: false } : null),
+      change: montrerLobby,
+      info: (texte) => dire("info", texte),
+      match: commencerMatch,
+    });
+    montrerLobby();
+  }
+
+  let affiches = "";
+  function montrerLobby() {
+    if (!lobby) return;
+    $("entrer").disabled = !moteur;
+    dire("entrer", inscrit ? "Sortir du lobby" : "Entrer dans le lobby");
+    const joueurs = lobby.joueurs();
+    const envoye = lobby.envoye();
+    const recu = match ? null : lobby.recu();
+    const possibles = joueurs.filter((j) => !j.obstacle).length;
+    dire("lobby-info", match ? "" : envoye ? `Défi envoyé à ${envoye.nom}, on attend sa réponse…`
+      : !joueurs.length ? (inscrit ? "Tu es dans le lobby. Personne d'autre pour l'instant : laisse la page ouverte, un défi sonnera." : "Personne dans le lobby pour l'instant.")
+      : !inscrit ? `${joueurs.length} joueur${joueurs.length > 1 ? "s" : ""} dans le lobby.`
+      : possibles ? "Choisis ton adversaire :" : "Personne de libre pour l'instant : laisse la page ouverte, un défi sonnera.");
+    $("annuler").hidden = !envoye;
+    if (recu && $("defi").hidden) sonner();
+    $("defi").hidden = !recu;
+    document.title = recu ? `⚔ ${recu.nom} te défie !` : titre;
+    if (recu) dire("defi-texte", `${recu.nom} te défie à Street Fighter II Turbo !`);
+    // on ne refait la liste que si elle change, sinon un clic pourrait tomber à côté
+    const bloque = !!envoye || !!recu || !!match || inviteEnJeu;
+    const resume = JSON.stringify([bloque, joueurs.map((j) => [j.id, j.pseudo, j.obstacle])]);
+    if (resume === affiches) return;
+    affiches = resume;
+    $("joueurs").replaceChildren(...joueurs.map((j) => {
+      const li = document.createElement("li");
+      li.append(Object.assign(document.createElement("div"), { textContent: j.pseudo }));
+      if (j.obstacle) {
+        li.className = "impossible";
+        if (inscrit) li.append(Object.assign(document.createElement("small"), { textContent: j.obstacle }));
+      } else {
+        const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Défier", disabled: bloque });
+        b.setAttribute("aria-label", `Défier ${j.pseudo}`);
+        b.addEventListener("click", () => { dire("info", ""); lobby.defier(j.id); });
+        li.append(b);
+      }
+      return li;
+    }));
+  }
+  function sonner() { // deux notes, au volume du jeu
+    if (!son) return;
+    const o = son.createOscillator();
+    const t = son.currentTime;
+    o.frequency.setValueAtTime(660, t);
+    o.frequency.setValueAtTime(990, t + 0.15);
+    o.connect(volume);
+    o.start(t);
+    o.stop(t + 0.4);
+  }
+
+  // --- Un combat contre un joueur du lobby ---
+  function commencerMatch({ nom, cle, hote }) {
+    match = { nom, debut: performance.now(), connecte: false, commence: false, revanche: { moi: false, lui: false } };
+    estInvite = !hote;
+    for (const id of ["inviter", "bloc-partie"]) $(id).hidden = true;
+    dire("info", `Connexion avec ${nom}…`);
+    lobby.annoncer();
+    montrerLobby();
+    montrerMatch();
+    $("ecran").scrollIntoView({ block: "nearest" });
+    if (hote) recevoirInvite(cle, LOBBY);
+    else rejoindreAvec(cle, LOBBY);
+  }
+  function montrerMatch() {
+    $("bloc-match").hidden = !match;
+    if (!match) return;
+    const { moi, lui } = match.revanche;
+    dire("contre", `Contre ${match.nom}. Tu es le joueur ${estInvite ? 2 : 1}.`);
+    dire("revanche", moi ? `En attente de ${match.nom}…` : lui ? `Revanche (${match.nom} est d'accord)` : "Revanche");
+    $("revanche").disabled = moi || !match.commence;
+  }
+  function demanderRevanche(qui) {
+    if (!match?.commence) return;
+    match.revanche[qui] = true;
+    montrerMatch();
+    if (!estInvite && match.revanche.moi && match.revanche.lui) synchroniser(depart);
+  }
+  function finirMatch(texte) {
+    if (!match) return;
+    match = null;
+    estInvite = fige = relie = false;
+    for (const id of ["inviter", "bloc-partie"]) $(id).hidden = false;
+    attendre("");
+    $("erreur").textContent = "";
+    attendrePote();
+    dire("info", `${texte} ${inscrit ? "Tu es de retour dans le lobby." : ""}`);
+    lobby.annoncer();
+    montrerLobby();
+    montrerMatch();
+  }
+
+  // --- Chez l'invité ---
+  let demande = null; // le jeu que l'hôte a lancé : { nom, code }
+  function etreInvite() {
+    $("invite").hidden = false;
+    $("rejoindre").addEventListener("click", () => {
+      $("invite").hidden = true;
+      dire("etat", "on cherche ton pote (il doit avoir sa page ouverte)");
+      dire("info", "On cherche ton pote…");
+      rejoindreAvec(cleDuLien);
+    });
+  }
+  function rejoindreAvec(cle, dans) {
+    let recu = [];
+    let attendu = null; // { manche, taille, ping }
+    return relier(() => {
+      const numeroLiaison = ouverture;
+      return rejoindreHote(cle, pseudo(), null, {
+        etat(e, nom) {
+          changerEtat(e, nom);
+          if (e === "connected" && !demande && !match) dire("info", `${nom} n'a pas encore lancé le jeu.`);
+        },
+        manette: (b) => echange.recevoir(b),
+        message(m) {
+          if (m.type === "jeu") suivre({ nom: String(m.nom).slice(0, 80), code: String(m.code) });
+          else if (m.type === "different") $("erreur").textContent = "Vos deux pages n'ont pas la même version. Rechargez la page tous les deux.";
+          else if (m.type === "etat") { attendu = m; recu = []; relie = false; fige = true; }
+          else if (m.type === "revanche") demanderRevanche("lui");
+        },
+        async octets(b) {
+          if (!attendu) return;
+          recu.push(b);
+          const total = recu.reduce((s, x) => s + x.byteLength, 0);
+          if (total > 2e7) return finirMatch("Les données reçues sont anormales.");
+          if (total < attendu.taille) return;
+          const { manche: numero, ping } = attendu;
+          const m = moteur;
+          attendu = null;
+          try {
+            await m.restaurer(new Uint8Array(await new Blob(recu).arrayBuffer()));
+          } catch (e) {
+            if (match) return finirMatch(`Le combat est mal arrivé (${e.message}).`);
+            $("erreur").textContent = `Le combat de ton pote est mal arrivé (${e.message}). Recharge la page.`;
+            return;
+          }
+          if (m !== moteur || numeroLiaison !== ouverture) return;
+          manche = numero;
+          if (match) match.commence = true;
+          repartir();
+          echange.commencer(numero, Number(ping) || 60, false, m.recul());
+          derniereImage = performance.now();
+          relie = true;
+          fige = false;
+          dire("info", "");
+        },
+      }, dans);
+    });
+  }
+  async function suivre(nouveau) {
+    demande = nouveau;
+    if (moteur && jeu.code === nouveau.code) return liaison.envoyer({ type: "charge", empreinte: moteur.empreinte }); // combat du lobby, ou l'hôte est revenu
+    if (match) return finirMatch(`${match.nom} n'a pas le même jeu.`);
+    moteur = null;
+    relie = false;
+    $("ecran").hidden = true;
+    const garde = await jeuGarde(nouveau.code);
+    if (demande !== nouveau) return;
+    if (garde) return prendre(garde);
+    dire("info", "");
+    $("choix").hidden = false;
+  }
+
+  if (parLien) etreInvite();
+  else etreHote();
+  // pour tester depuis la console
+  window.deuxDebug = { prendre, lireJeu, appuyees, echange, moteur: () => moteur, depart: () => depart, liaison: () => liaison, lobby: () => lobby, etat: () => ({ match, relie, fige, manche, reparations, ...echange.etat() }) };
+</script>
+<script type="module" src="decor.js?v=1"></script>
+</body>
+</html>

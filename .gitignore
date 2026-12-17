@@ -4,3 +4,6 @@ ref/
 *.cue
 *.iso
 *.chd
+*.sfc
+*.smc
+*.zip

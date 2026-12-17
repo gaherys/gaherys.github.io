@@ -9,13 +9,41 @@
 <link rel="stylesheet" href="commun/style.css">
 <style>
   header { display: grid; gap: 8px; padding-block: 8px 4px; }
-  .jeux { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
-  .carte { display: grid; gap: 12px; align-content: start; }
-  .carte h3 { font-family: var(--pixel); font-size: 13px; line-height: 1.6; margin: 0; }
-  .etiquettes { display: flex; flex-wrap: wrap; gap: 6px; }
-  .etiquettes span { font-size: 12px; border: 1px solid var(--bord); border-radius: 99px; padding: 2px 10px; color: var(--doux); }
-  .bientot { border-style: dashed; color: var(--doux); }
-  #copie { min-height: 1.5em; }
+  #copie { min-height: 1.5em; margin: 8px 0 0; }
+  .bibliotheque { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-areas: "etagere fiche"; gap: 24px; align-items: start; }
+  @media (max-width: 860px) { .bibliotheque { grid-template-columns: minmax(0, 1fr); grid-template-areas: "fiche" "etagere"; } }
+
+  /* L'étagère : une planche de bois sous chaque rangée */
+  .etagere { grid-area: etagere; list-style: none; margin: 0; padding: 24px 16px 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); row-gap: 40px;
+    background: linear-gradient(#2a2147, #1d1734); border: 2px solid var(--bord); border-radius: 4px; }
+  .case { position: relative; padding: 0 12px 18px; display: grid; align-items: end; }
+  .case::after { content: ""; position: absolute; inset: auto 0 0; height: 14px; background: linear-gradient(#c08048, #8e5428 55%, #5c3418); box-shadow: 0 8px 10px rgb(0 0 0 / 0.5); }
+  .case > a { display: block; text-decoration: none; border-radius: 3px; transition: transform 0.18s, opacity 0.25s; }
+  .case > a:hover, .case > a:focus-visible { transform: translateY(-8px) rotate(-1.5deg); }
+  .case.partie > a { opacity: 0.18; } /* sa pochette est sortie sur la droite */
+  .vide { aspect-ratio: 5 / 7; border: 2px dashed var(--bord); border-radius: 3px; display: grid; place-items: center; text-align: center; padding: 8px; color: var(--doux); font-size: 13px; }
+
+  /* Une pochette : bande de la console, illustration, titre. Tout suit sa largeur (cqi). */
+  .pochette { position: relative; aspect-ratio: 5 / 7; container-type: inline-size; display: grid; grid-template-rows: auto auto 1fr; overflow: hidden; border-radius: 3px;
+    background: var(--fond-p); color: var(--texte-p); box-shadow: inset 7px 0 0 rgb(0 0 0 / 0.28), inset 8px 0 0 rgb(255 255 255 / 0.12), 0 6px 12px rgb(0 0 0 / 0.5); }
+  .pochette::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgb(255 255 255 / 0.22), transparent 38%); pointer-events: none; }
+  .pochette .bande { font-family: var(--pixel); font-size: 6cqi; letter-spacing: 0.04em; padding: 3.5cqi 4cqi 3.5cqi 9cqi; background: var(--bande-fond); color: var(--bande-texte); }
+  .pochette img { display: block; width: 100%; aspect-ratio: 60 / 44; image-rendering: pixelated; }
+  .pochette .nom { align-self: center; font-family: var(--pixel); font-size: 7.2cqi; line-height: 1.45; padding: 4cqi 5cqi 4cqi 9cqi; text-shadow: 0.7cqi 0.7cqi 0 rgb(0 0 0 / 0.55); overflow-wrap: anywhere; }
+
+  .vraie { display: block; width: 100%; height: auto; border-radius: 3px; box-shadow: 0 6px 12px rgb(0 0 0 / 0.5); }
+
+  /* La fiche du jeu choisi */
+  .fiche { grid-area: fiche; position: sticky; top: 16px; display: grid; gap: 14px; }
+  .fiche .grande { width: min(230px, 70%); justify-self: center; }
+  .fiche .grande > * { transform-origin: 0 0; }
+  .fiche h2 { margin: 0; color: var(--or); font-size: 14px; line-height: 1.6; }
+  .fiche h3 { margin: 4px 0 0; font-size: 12px; font-family: var(--pixel); font-weight: 400; color: var(--doux); }
+  .fiche p { margin: 0; }
+  .fiche ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+  .details { display: grid; gap: 10px; }
+  .fiche .bouton { justify-self: start; }
+  @media (prefers-reduced-motion: reduce) { .case > a { transition: none; } .case > a:hover, .case > a:focus-visible { transform: none; } }
 </style>
 </head>
 <body>
@@ -35,70 +63,164 @@
     <p class="doux" id="copie" aria-live="polite"></p>
   </section>
 
-  <section aria-labelledby="t-jeux">
-    <h2 id="t-jeux">Les jeux</h2>
-    <div class="jeux">
-      <article class="panneau carte">
-        <h3>Super Mario Bros.</h3>
-        <p class="doux">Chacun joue sa partie et voit le perso de l'autre courir dans le même niveau.</p>
-        <div class="etiquettes"><span>En ligne</span><span>2 joueurs et +</span><span>Vies infinies</span><span>14 persos</span></div>
-        <a class="bouton" href="jeux/smb/?v=9">Jouer</a>
-      </article>
-      <article class="panneau carte">
-        <h3>Sonic the Hedgehog</h3>
-        <p class="doux">Version Mega Drive : on court chacun dans sa partie et on voit le Sonic de l'autre filer dans la même zone.</p>
-        <div class="etiquettes"><span>En ligne</span><span>2 joueurs et +</span><span>Vies infinies</span><span>8 persos</span></div>
-        <a class="bouton" href="jeux/sonic/?v=5">Jouer</a>
-      </article>
-      <article class="panneau carte">
-        <h3>Super Smash Bros. Melee</h3>
-        <p class="doux">Un vrai match l'un contre l'autre, en ligne, avec Slippi. La page aide à installer et à s'échanger les codes.</p>
-        <div class="etiquettes"><span>En ligne</span><span>Versus</span><span>Slippi</span><span>À installer</span></div>
-        <a class="bouton" href="jeux/melee/?v=1">Jouer</a>
-      </article>
-      <article class="panneau carte">
-        <h3>Rayman</h3>
-        <p class="doux">Le Rayman de la PlayStation : chacun sa partie, en ligne ou à deux sur le même PC, et on voit l'autre dans le même niveau.</p>
-        <div class="etiquettes"><span>En ligne</span><span>À deux sur un PC</span><span>Vies infinies</span><span>6 couleurs</span></div>
-        <a class="bouton" href="jeux/rayman/?v=1">Jouer</a>
-      </article>
-      <article class="panneau carte">
-        <h3>Sonic et le Chevalier Noir</h3>
-        <p class="doux">Le vrai jeu Wii, en combat à deux : il tourne sur le PC de l'un, et l'autre le rejoint avec un simple lien, comme avec une deuxième manette.</p>
-        <div class="etiquettes"><span>En ligne</span><span>Versus</span><span>Dolphin chez l'hôte</span><span>À l'essai</span></div>
-        <a class="bouton" href="jeux/distance/?v=6">Jouer</a>
-      </article>
-      <article class="panneau carte">
-        <h3>Les classiques à deux</h3>
-        <p class="doux">Street Fighter II, Streets of Rage 2, Super Mario Kart, Tekken 3… Les jeux à deux manettes d'avant Internet, maintenant chacun chez soi : avec ton pote, ou contre quelqu'un du lobby qui a le même jeu. Il faut ta propre copie du jeu.</p>
-        <div class="etiquettes"><span>En ligne</span><span>Lobby</span><span>2 joueurs</span><span>NES</span><span>Super Nintendo</span><span>Mega Drive</span><span>PlayStation</span></div>
-        <a class="bouton" href="jeux/deux/?v=3">Jouer</a>
-      </article>
-      <article class="panneau carte bientot">
-        <h3>Prochain jeu</h3>
-        <p>La place est libre pour le prochain jeu qu'on fera ensemble.</p>
-      </article>
-    </div>
+  <section class="bibliotheque" aria-label="La bibliothèque de jeux">
+    <ul class="etagere" id="etagere"></ul>
+    <aside class="fiche panneau" id="fiche" aria-live="polite">
+      <div class="grande" id="grande"></div>
+      <div class="details" id="details">
+        <h2 id="titre"></h2>
+        <p class="doux" id="sous-titre"></p>
+        <p id="resume"></p>
+        <h3>Options de jeu</h3>
+        <ul id="options"></ul>
+        <h3>Il te faut</h3>
+        <p class="doux" id="besoin"></p>
+        <a class="bouton" id="jouer" href="#">Jouer</a>
+      </div>
+    </aside>
   </section>
+  <p class="doux credits">Pochettes : <a href="https://github.com/libretro-thumbnails">libretro-thumbnails</a>. Les jeux et leurs pochettes appartiennent à leurs éditeurs ; il faut ta propre copie de chaque jeu.</p>
 </div>
 <script type="module">
-  import { pseudo, salon, changerPseudo, changerSalon, lienInvitation } from "./commun/salle.js";
-  const champPseudo = document.getElementById("pseudo");
-  const champSalon = document.getElementById("salon");
-  champPseudo.value = pseudo();
-  champSalon.value = salon();
-  champPseudo.addEventListener("change", () => (champPseudo.value = changerPseudo(champPseudo.value)));
-  champSalon.addEventListener("change", () => (champSalon.value = changerSalon(champSalon.value)));
-  document.getElementById("inviter").addEventListener("click", async () => {
+  import { pseudo, salon, changerPseudo, changerSalon, lienInvitation } from "./commun/salle.js?v=11";
+  import { illustration } from "./commun/pochettes.js?v=1";
+
+  const $ = (id) => document.getElementById(id);
+  $("pseudo").value = pseudo();
+  $("salon").value = salon();
+  $("pseudo").addEventListener("change", () => ($("pseudo").value = changerPseudo($("pseudo").value)));
+  $("salon").addEventListener("change", () => ($("salon").value = changerSalon($("salon").value)));
+  $("inviter").addEventListener("click", async () => {
     const lien = lienInvitation();
-    const info = document.getElementById("copie");
     try {
       await navigator.clipboard.writeText(lien);
-      info.textContent = "Lien copié ! Envoie-le à ton pote : " + lien;
+      $("copie").textContent = "Lien copié ! Envoie-le à ton pote : " + lien;
     } catch {
-      info.textContent = "Envoie ce lien à ton pote : " + lien;
+      $("copie").textContent = "Envoie ce lien à ton pote : " + lien;
     }
   });
+
+  // [texte de la bande, son fond, sa couleur]
+  const CONSOLES = {
+    nes: ["NES", "#1c1c1c", "#e8e8e8"], md: ["MEGA DRIVE", "#0c0c0c", "#f0f0f0"], gc: ["GAMECUBE", "#4c2c94", "#f0e8fc"],
+    ps1: ["PlayStation", "#e8e8e8", "#1c1c1c"], wii: ["Wii", "#f4f4f4", "#7c7c8c"], snes: ["SUPER NINTENDO", "#3c3c4c", "#e8e8f0"],
+  };
+  // couleurs : [fond du titre, texte du titre] ; l'illustration vient de commun/pochettes.js
+  const JEUX = [
+    {
+      id: "smb", titre: "Super Mario Bros.", console: "nes", couleurs: ["#d82800", "#fcfcfc"], lien: "jeux/smb/?v=10",
+      sous: "NES · 1985 · 2 joueurs et +, en ligne",
+      resume: "Chacun joue sa partie et voit le perso des autres courir dans le même niveau. On peut se bousculer et se sauter dessus.",
+      options: ["Collisions et dégâts entre joueurs : sauter sur la tête d'un pote, boules de feu, étoile", "14 persos à choisir : Luigi, Wario, Peach, Ninja…", "Vies infinies", "La course : chrono sur les 32 niveaux, pour tout le salon", "Mode chaotique : finir un niveau parfait renvoie un adversaire en arrière"],
+      besoin: "Ton fichier du jeu NES (.nes), version Europe ou USA.",
+    },
+    {
+      id: "sonic", titre: "Sonic the Hedgehog", console: "md", couleurs: ["#1840c8", "#fcd800"], lien: "jeux/sonic/?v=5",
+      sous: "Mega Drive · 1991 · 2 joueurs et +, en ligne",
+      resume: "On court chacun dans sa partie et on voit le Sonic des autres filer dans la même zone.",
+      options: ["8 persos en couleurs : Knuckles, Shadow, Amy, Super Sonic…", "Vies infinies", "Spin dash ajouté (bas + saut)", "La course : les 19 niveaux dans l'ordre, chrono pour le salon"],
+      besoin: "Ton fichier du jeu Mega Drive.",
+    },
+    {
+      id: "melee", titre: "Super Smash Bros. Melee", console: "gc", couleurs: ["#3c2c8c", "#fcfcfc"], lien: "jeux/melee/?v=1",
+      sous: "GameCube · 2001 · 1 contre 1, en ligne",
+      resume: "Un vrai match l'un contre l'autre, en ligne, avec Slippi. La page aide à l'installer et à s'échanger les codes.",
+      options: ["Matchs en ligne sans lag grâce à Slippi (rollback)", "Échange des codes Slippi dans le salon", "Guide d'installation pas à pas"],
+      besoin: "Slippi installé sur ton PC et Melee en version USA 1.02.",
+    },
+    {
+      id: "rayman", titre: "Rayman", console: "ps1", couleurs: ["#7c2cbc", "#fcd800"], lien: "jeux/rayman/?v=1",
+      sous: "PlayStation · 1995 · en ligne ou à deux sur un PC",
+      resume: "Chacun sa partie, et on voit le Rayman des autres dans le même niveau. Ou à deux sur le même PC, écrans côte à côte.",
+      options: ["En ligne avec tout le salon", "À deux sur ce PC, écran partagé", "6 couleurs de Rayman", "Vies infinies", "La course pour le salon", "Cartes mémoire gardées dans le navigateur"],
+      besoin: "Ton disque PlayStation (le .cue et tous ses .bin). Chrome ou Edge conseillé.",
+    },
+    {
+      id: "chevalier", titre: "Sonic et le Chevalier Noir", console: "wii", couleurs: ["#1c2c5c", "#e8c858"], lien: "jeux/distance/?v=6",
+      sous: "Wii · 2009 · combat à deux, en ligne",
+      resume: "Le vrai jeu Wii en combat à deux : il tourne sur le PC de l'un, et l'autre le rejoint avec un simple lien, comme une deuxième manette.",
+      options: ["Image jusqu'en 1080p, avec le son du jeu", "L'invité n'installe rien : juste le lien", "Alerte si le son ou la manette de l'autre ne passe pas", "Essai rapide pour mesurer le retard"],
+      besoin: "Chez l'hôte : Dolphin, le jeu et Chrome. Pour l'autre : juste le lien.",
+    },
+    {
+      id: "sf2", titre: "Street Fighter II Turbo", console: "snes", couleurs: ["#c81c1c", "#fcd800"], lien: "jeux/sf2/?v=1",
+      sous: "Super Nintendo · 1993 · 1 contre 1, en ligne",
+      resume: "En ligne à deux : contre ton pote avec un lien privé, ou contre n'importe qui dans le lobby. Chaque combat commence directement au choix des combattants.",
+      options: ["Lobby : défie tous ceux qui ont le même jeu, une sonnerie quand on te défie", "Lien privé pour ton pote", "Rollback : les coups restent fluides malgré la distance", "Revanche quand vous la demandez tous les deux", "Seul contre l'ordi, ou à deux manettes sur le même PC", "Manette Xbox ou clavier (poings U I O, pieds J K L)"],
+      besoin: "Ton fichier du jeu « Street Fighter II Turbo (Europe) » (.sfc ou .zip), le même que ton adversaire.",
+    },
+  ];
+
+  // les vraies pochettes (commun/pochettes/, réduites à 360 px de large) ; celle qu'on a dessinée si l'image ne vient pas
+  const HAUTEURS = { smb: 398, sonic: 506, melee: 512, rayman: 360, chevalier: 504, sf2: 243 };
+  function pochette(jeu) {
+    if (!HAUTEURS[jeu.id]) return dessinee(jeu);
+    const img = Object.assign(new Image(360, HAUTEURS[jeu.id]), { className: "vraie", src: `commun/pochettes/${jeu.id}.jpg?v=1`, alt: "" });
+    img.addEventListener("error", () => img.replaceWith(dessinee(jeu)), { once: true });
+    return img;
+  }
+  function dessinee(jeu) {
+    const [bande, fondBande, texteBande] = CONSOLES[jeu.console];
+    const p = document.createElement("div");
+    p.className = "pochette";
+    p.style.cssText = `--fond-p:${jeu.couleurs[0]};--texte-p:${jeu.couleurs[1]};--bande-fond:${fondBande};--bande-texte:${texteBande}`;
+    p.append(Object.assign(document.createElement("div"), { className: "bande", textContent: bande }),
+      Object.assign(document.createElement("img"), { src: illustration(jeu.id), alt: "" }),
+      Object.assign(document.createElement("div"), { className: "nom", textContent: jeu.titre }));
+    return p;
+  }
+
+  const bouge = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let choisi = null;
+  function choisir(jeu, depuis) {
+    if (jeu === choisi) return;
+    choisi = jeu;
+    try { localStorage.setItem("biblio-choix", jeu.id); } catch {}
+    for (const c of $("etagere").children) c.classList.toggle("partie", c.dataset.id === jeu.id);
+    const grande = pochette(jeu);
+    $("grande").replaceChildren(grande);
+    $("titre").textContent = jeu.titre;
+    $("sous-titre").textContent = jeu.sous;
+    $("resume").textContent = jeu.resume;
+    $("options").replaceChildren(...jeu.options.map((o) => Object.assign(document.createElement("li"), { textContent: o })));
+    $("besoin").textContent = jeu.besoin;
+    $("jouer").href = jeu.lien;
+    $("jouer").setAttribute("aria-label", `Jouer à ${jeu.titre}`);
+    if (!depuis || !bouge) return;
+    // la pochette quitte l'étagère et vient se poser dans la fiche
+    const a = depuis.getBoundingClientRect(), b = grande.getBoundingClientRect();
+    grande.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width})` }, { transform: "none" }],
+      { duration: 380, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    $("details").animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 280, delay: 120, fill: "backwards" });
+  }
+
+  const survol = matchMedia("(hover: hover)");
+  let attente = 0;
+  $("etagere").append(...JEUX.map((jeu) => {
+    const li = document.createElement("li");
+    li.className = "case";
+    li.dataset.id = jeu.id;
+    const a = Object.assign(document.createElement("a"), { href: jeu.lien });
+    a.setAttribute("aria-label", `${jeu.titre} (${CONSOLES[jeu.console][0]})`);
+    a.append(pochette(jeu));
+    // un petit délai : balayer l'étagère avec la souris ne fait pas voler chaque pochette
+    a.addEventListener("pointerenter", () => { clearTimeout(attente); attente = setTimeout(() => choisir(jeu, a), 90); });
+    a.addEventListener("pointerleave", () => clearTimeout(attente));
+    a.addEventListener("focus", () => choisir(jeu, a));
+    a.addEventListener("click", (e) => { // écran tactile : le premier toucher montre la fiche, le deuxième lance le jeu
+      if (survol.matches || choisi === jeu) return;
+      e.preventDefault();
+      choisir(jeu, a);
+      $("fiche").scrollIntoView({ behavior: bouge ? "smooth" : "auto", block: "start" });
+    });
+    li.append(a);
+    return li;
+  }), Object.assign(document.createElement("li"), { className: "case", innerHTML: '<div class="vide">Place libre pour le prochain jeu</div>' }));
+
+  let garde = null;
+  try { garde = localStorage.getItem("biblio-choix"); } catch {}
+  choisir(JEUX.find((j) => j.id === garde) ?? JEUX[0]);
+  window.biblioDebug = { JEUX, choisir };
 </script>
 </body>
 </html>
