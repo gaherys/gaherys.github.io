@@ -65,9 +65,9 @@
 
       <section id="choix" class="panneau bloc" hidden>
         <h2>Le jeu</h2>
-        <p class="doux" id="consigne">Choisis ton fichier de jeu NES, Super Nintendo ou Mega Drive, même dans un .zip. Il reste sur ton ordi, et le site s'en souvient. Ton pote devra avoir le même de son côté.</p>
+        <p class="doux" id="consigne">Choisis ton fichier de jeu NES, Super Nintendo ou Mega Drive, même dans un .zip. Pour un jeu PlayStation, sélectionne d'un coup le .cue et tous les .bin. Rien n'est envoyé : ton pote devra avoir le même jeu de son côté.</p>
         <button id="choisir" type="button">Choisir un fichier</button>
-        <input type="file" id="fichier" accept=".nes,.sfc,.smc,.md,.gen,.smd,.bin,.sms,.gg,.zip" hidden>
+        <input type="file" id="fichier" accept=".nes,.sfc,.smc,.md,.gen,.smd,.bin,.sms,.gg,.zip,.cue" multiple hidden>
         <div class="ligne" id="jeux-gardes"></div>
       </section>
 
@@ -112,7 +112,7 @@
         <h2>Les commandes</h2>
         <dl id="commandes"></dl>
         <p class="doux">Manette Xbox (ou pareille), ou clavier : la touche entre parenthèses.</p>
-        <p class="doux">Version 1</p>
+        <p class="doux">Version 2</p>
       </section>
     </div>
   </div>
@@ -121,10 +121,10 @@
 <script src="../../vendor/mqtt.min.js"></script>
 <script type="module">
   import { heberger, rejoindreHote, nouvelleCle, cleValide, chiffres } from "../distance/liaison.js?v=5";
-  import { ouvrir } from "./moteur.js?v=1";
+  import { ouvrir } from "./moteur.js?v=2";
   import { nouvelEchange } from "./ensemble.js?v=1";
-  import { CONSOLES, consoleDe, toucheConnue, lire } from "./touches.js?v=1";
-  import { lireJeu } from "./fichier.js?v=1";
+  import { CONSOLES, consoleDe, toucheConnue, lire } from "./touches.js?v=2";
+  import { lireJeu } from "./fichier.js?v=2";
   import { salon, pseudo } from "../../commun/salle.js?v=10";
 
   const VERSION = 1; // des émulateurs de vendor/ : à augmenter quand on les recompile
@@ -142,6 +142,7 @@
     "Super Nintendo": [["Street Fighter II", "contre"], ["Super Mario Kart", "contre"], ["Super Bomberman", "contre"], ["Dragon Ball Z : Super Butoden 2", "contre"], ["Turtles in Time", "ensemble"], ["Kirby's Fun Pak", "ensemble"]],
     "Mega Drive": [["Streets of Rage 2", "ensemble"], ["Sonic the Hedgehog 2", "contre ou ensemble"], ["Golden Axe", "ensemble"], ["Mortal Kombat II", "contre"], ["Micro Machines", "contre"], ["Dragon Ball Z : L'Appel du Destin", "contre"]],
     "NES": [["Contra (Probotector)", "ensemble"], ["Double Dragon II", "ensemble"], ["Bubble Bobble", "ensemble"], ["Tic et Tac : Rangers du Risque", "ensemble"], ["Super Mario Bros. 3", "chacun son tour"], ["Ice Climber", "ensemble"]],
+    "PlayStation": [["Crash Team Racing", "contre"], ["Tekken 3", "contre"], ["Crash Bash", "contre ou ensemble"], ["Street Fighter Alpha 3", "contre"], ["Worms Armageddon", "chacun son tour"], ["Dragon Ball Z : Ultimate Battle 22", "contre"]],
   };
   $("liste-idees").append(...Object.entries(IDEES).map(([nom, jeux]) => {
     const colonne = document.createElement("div");
@@ -195,7 +196,7 @@
   }
 
   // --- Le jeu ---
-  let jeu = null; // { nom, ext, octets, code }
+  let jeu = null; // voir lireJeu
   let moteur = null;
   let relie = false; // les deux PC jouent la même partie
   let fige = false; // pendant un échange d'état
@@ -214,7 +215,7 @@
     let m;
     try {
       const fabrique = (await import(`../../vendor/${console_}.js?v=${VERSION}`)).default;
-      m = await ouvrir(fabrique, jeu.ext, jeu.octets, { locateFile: (f) => new URL(`../../vendor/${f}?v=${VERSION}`, location.href).href });
+      m = await ouvrir(fabrique, jeu, { locateFile: (f) => new URL(`../../vendor/${f}?v=${VERSION}`, location.href).href });
     } catch (e) {
       if (jeu === nouveau) { jeu = null; dire("info", ""); $("erreur").textContent = `Ce jeu n'a pas pu se lancer : ${e.message}.`; }
       return;
@@ -222,7 +223,8 @@
     if (jeu !== nouveau) return; // on a choisi un autre jeu entre-temps
     moteur = m;
     fige = estInvite; // l'invité attend l'état de l'hôte
-    dansBase("jeux", "readwrite", (s) => s.put(jeu)).then(montrerJeuxGardes, () => {});
+    // shortcut: un disque pèse trop lourd pour être gardé, il faut le rechoisir à chaque visite
+    if (!jeu.pistes) dansBase("jeux", "readwrite", (s) => s.put(jeu)).then(montrerJeuxGardes, () => {});
     ouvrirSon();
     $("ecran").style.setProperty("--p", moteur.proportions || 4 / 3); // forme de l'image sur une vraie télé
     $("ecran").hidden = false;
@@ -241,16 +243,19 @@
   }
   $("choisir").addEventListener("click", () => $("fichier").click());
   $("fichier").addEventListener("change", async () => {
-    const [f] = $("fichier").files;
+    const fichiers = [...$("fichier").files];
     $("fichier").value = "";
-    if (!f) return;
+    if (!fichiers.length) return;
     $("erreur").textContent = "";
+    dire("info", "Lecture du jeu…");
     let lu;
     try {
-      lu = await lireJeu(f.name, new Uint8Array(await f.arrayBuffer()));
+      lu = await lireJeu(fichiers);
     } catch (e) {
       $("erreur").textContent = `Ça ne va pas : ${e.message}.`;
       return;
+    } finally {
+      dire("info", "");
     }
     if (estInvite && lu.code !== demande?.code) {
       $("erreur").textContent = `Ce n'est pas exactement le même jeu que « ${demande?.nom} ». Il faut la même version (Europe, USA…) : compare avec ton pote.`;
@@ -497,7 +502,7 @@
     if (demande !== nouveau) return;
     if (garde) return prendre(garde);
     dire("info", "");
-    dire("consigne", `Ton pote joue à « ${nouveau.nom} ». Choisis ton fichier du même jeu (même version), même dans un .zip. Il reste sur ton ordi, et le site s'en souvient.`);
+    dire("consigne", `Ton pote joue à « ${nouveau.nom} ». Choisis ton fichier du même jeu, dans la même version (pour la PlayStation : le .cue et tous les .bin d'un coup). Il reste sur ton ordi.`);
     $("choix").hidden = false;
   }
 

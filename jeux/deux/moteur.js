@@ -1,18 +1,31 @@
 // Un émulateur ou un jeu compilé par nous (outils/coeurs), avec sauvegarde complète de son état.
 // L'état, c'est toute sa mémoire : on n'envoie que les pages qui ont changé depuis le lancement, identique chez les deux.
+import { monterDisque } from "../../commun/psx.js?v=1";
+
 const PAGE = 4096;
 
 const passer = async (octets, transformation) => new Uint8Array(await new Response(new Blob([octets]).stream().pipeThrough(transformation)).arrayBuffer());
 
-// fabrique : le module de vendor/ ; jeu : octets du jeu ou null ; options : pour Node (wasmBinary)
-export async function ouvrir(fabrique, ext, jeu, options) {
+// fabrique : le module de vendor/ ; jeu : voir lireJeu ; options : celles d'Emscripten
+export async function ouvrir(fabrique, jeu, options) {
   const M = await fabrique(options);
   let adresse = 0;
-  if (jeu) {
-    adresse = M._malloc(jeu.length);
-    M.HEAPU8.set(jeu, adresse);
+  if (jeu.pistes) { // le pont ouvre « /jeu.cue », là où monterDisque le pose
+    monterDisque(M, jeu.cue, jeu.pistes.map(({ nom, octets }) => ({
+      nom, taille: octets.length,
+      lire(vue, position) { vue.set(octets.subarray(position, position + vue.length)); return vue.length; },
+    })));
+    // la date des fichiers finit dans la mémoire du jeu : la même pour tout le monde
+    const jamais = new Date(0);
+    for (const noeud of [M.FS.root, ...Object.values(M.FS.root.contents)]) {
+      const { getattr } = noeud.node_ops;
+      noeud.node_ops = { ...noeud.node_ops, getattr: (n) => ({ ...getattr(n), atime: jamais, mtime: jamais, ctime: jamais }) };
+    }
+  } else {
+    adresse = M._malloc(jeu.octets.length);
+    M.HEAPU8.set(jeu.octets, adresse);
   }
-  if (!M._demarrer(M.stringToNewUTF8(ext), adresse, jeu?.length ?? 0)) throw new Error("ce fichier ne se lance pas");
+  if (!M._demarrer(M.stringToNewUTF8(jeu.ext), adresse, jeu.octets?.length ?? 0)) throw new Error("ce fichier ne se lance pas");
   const memoire = M.HEAPU8;
   const depart = memoire.slice();
   const mots = new Uint32Array(memoire.buffer);

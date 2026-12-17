@@ -46,6 +46,19 @@ clock_t clock(void) { return (clock_t)(images / 60 * CLOCKS_PER_SEC); }
 
 static void journal(enum retro_log_level niveau, const char *fmt, ...) {}
 
+#ifdef PLAYSTATION
+static const char *reglage(const char *cle) {
+  if (!strcmp(cle, "pcsx_rearmed_bios")) return "HLE"; // pas de BIOS Sony : celui de l'émulateur
+  if (!strcmp(cle, "pcsx_rearmed_show_bios_bootlogo")) return "disabled";
+  if (!strcmp(cle, "pcsx_rearmed_frameskip_type")) return "disabled"; // sauter des images selon la vitesse du PC casserait l'égalité
+  if (!strcmp(cle, "pcsx_rearmed_memcard1")) return "libretro";
+  if (!strcmp(cle, "pcsx_rearmed_memcard2")) return "none";
+  return NULL;
+}
+#else
+static const char *reglage(const char *cle) { return NULL; } // réglages d'origine du cœur
+#endif
+
 static bool environnement(unsigned cmd, void *data) {
   switch (cmd) {
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
@@ -61,9 +74,11 @@ static bool environnement(unsigned cmd, void *data) {
     case RETRO_ENVIRONMENT_GET_GAME_INFO_EXT: // certains cœurs ouvriraient sinon le fichier eux-mêmes
       *(const struct retro_game_info_ext **)data = &jeu_ext;
       return jeu_ext.data != NULL;
-    case RETRO_ENVIRONMENT_GET_VARIABLE:
-      ((struct retro_variable *)data)->value = NULL; // réglages d'origine du cœur
-      return false;
+    case RETRO_ENVIRONMENT_GET_VARIABLE: {
+      struct retro_variable *v = data;
+      v->value = reglage(v->key);
+      return v->value != NULL;
+    }
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
       *(bool *)data = false;
       return true;

@@ -1,8 +1,11 @@
 // Vérifie le jeu à deux : deux émulateurs reliés par un faux réseau (retard, gigue, pertes) doivent rester identiques.
-// node outils/test-deux.mjs [coeur fichier]… ; par défaut les jeux de ref/
+// node outils/test-deux.mjs [coeur fichier]… ; par défaut les jeux de ref/ (PlayStation : le .cue, les .bin à côté)
 import assert from "node:assert";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { ouvrir } from "../jeux/deux/moteur.js";
+import { lireJeu } from "../jeux/deux/fichier.js";
 import { nouvelEchange } from "../jeux/deux/ensemble.js";
 
 const ICI = import.meta.url;
@@ -16,7 +19,10 @@ for (let k = 0; k < essais.length; k += 2) {
   const [coeur, fichier] = [essais[k], essais[k + 1]];
   const fabrique = (await import(`../vendor/${coeur}.js`)).default;
   const wasmBinary = fs.readFileSync(new URL(`../vendor/${coeur}.wasm`, ICI));
-  const nouveau = () => ouvrir(fabrique, String(fichier).split(".").pop(), fs.readFileSync(fichier), { wasmBinary });
+  const chemin = fichier instanceof URL ? fileURLToPath(fichier) : fichier;
+  const choisis = coeur === "playstation" ? fs.readdirSync(path.dirname(chemin)).filter((f) => /\.(cue|bin)$/i.test(f)).map((f) => path.join(path.dirname(chemin), f)) : [chemin];
+  const jeu = await lireJeu(await Promise.all(choisis.map(async (f) => new File([await fs.openAsBlob(f)], path.basename(f)))));
+  const nouveau = () => ouvrir(fabrique, jeu, { wasmBinary });
   const [hote, invite] = [await nouveau(), await nouveau()];
   assert.equal(hote.empreinte, invite.empreinte);
 
